@@ -1490,6 +1490,9 @@ h2 {
   white-space: nowrap;
   font-size: 14px;
 }
+html[lang='zh-CN'] .top nav a {
+  letter-spacing: 0.06em;
+}
 .top nav a.active,
 .top nav a:hover {
   background: transparent;
@@ -1748,7 +1751,7 @@ button.hero:hover:not(:disabled) {
     height: 38px;
   }
 }
-@media (max-width: 1019px) {
+@media (max-width: 919px) {
   .top nav,
   .top .profile,
   .team {
@@ -2120,7 +2123,7 @@ textarea:focus-visible {
   .date-picker .picker-trigger svg {
     transform: none;
   }
-  .tab-indicator {
+  .tab-indicator[data-ready] {
     transition:
       left 220ms ease,
       width 220ms ease;

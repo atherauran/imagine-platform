@@ -406,6 +406,11 @@ export function Tabs<T extends string>({
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [indicator, setIndicator] = useState({ left: 0, width: 0 })
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setReady(true))
+    return () => cancelAnimationFrame(frame)
+  }, [])
   useLayoutEffect(() => {
     const container = ref.current!
     const update = () => {
@@ -422,6 +427,7 @@ export function Tabs<T extends string>({
     <div className={small ? 'switch' : 'tabs'} ref={ref}>
       <span
         className="tab-indicator"
+        data-ready={ready || undefined}
         aria-hidden="true"
         style={{ left: indicator.left, width: indicator.width }}
       />
