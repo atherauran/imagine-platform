@@ -22,7 +22,6 @@ export const issues = [
   ['defense', 'Defense', '防守'],
   ['early-nectar', 'Early nectar', '提前放花蜜'],
   ['over-control-limit', 'Over possession limit', '超量持有'],
-  ['stuck-on-hive', 'Stuck on hive', '卡在蜂巢'],
   ['other', 'Other', '其他'],
 ]
 function Identity({ d, set }: { d: Scout | Pit; set: (p: { team?: string; event?: string }) => void }) {
@@ -66,13 +65,21 @@ export function ScoutFields({ d, set }: { d: Scout; set: Setter<'scout'> }) {
     const tag = auto ? 'autoTags' : 'teleTags',
       txt = auto ? 'autoNotes' : 'teleNotes'
     return (
-      <details open={!!d[tag].length || !!d[txt]}>
-        <summary>
-          {t('Observations', '观察记录')} ({d[tag].length})
-        </summary>
+      <div className="field">
+        <span>{t('Observations', '观察记录')}</span>
         <Multi
           value={d[tag]}
-          options={issues.map(([v, a, b]) => [v, t(a, b)])}
+          options={[
+            ...issues.map(([v, a, b]): [string, string] => [v, t(a, b)]),
+            ...(d[tag].includes('stuck-on-hive')
+              ? [
+                  ['stuck-on-hive', t('Stuck on hive (previously recorded)', '卡在蜂巢（历史记录）')] as [
+                    string,
+                    string,
+                  ],
+                ]
+              : []),
+          ]}
           change={(v) => set({ [tag]: v })}
         />
         <input
@@ -80,7 +87,7 @@ export function ScoutFields({ d, set }: { d: Scout; set: Setter<'scout'> }) {
           value={d[txt]}
           onChange={(e) => set({ [txt]: e.target.value })}
         />
-      </details>
+      </div>
     )
   }
   return (

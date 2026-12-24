@@ -108,7 +108,7 @@ export function Modal({
     if (!onClose) return close()
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return onClose()
     setLocalClosing(true)
-    timer.current = setTimeout(onClose, 180)
+    timer.current = setTimeout(onClose, 150)
   }
   useEffect(() => {
     const el = ref.current!
@@ -139,8 +139,21 @@ export function Modal({
   )
 }
 export function Field({ label, children }: { label: ReactNode; children: ReactNode }) {
+  const dismissing = useRef(false)
   return (
-    <label className="field">
+    <label
+      className="field"
+      onPointerDownCapture={(e) => {
+        dismissing.current =
+          e.target === e.currentTarget &&
+          !!e.currentTarget.querySelector('.picker-trigger[aria-expanded="true"]')
+      }}
+      onClick={(e) => {
+        // A label normally forwards its click to the picker button after outside-click dismissal.
+        if (e.target === e.currentTarget && dismissing.current) e.preventDefault()
+        dismissing.current = false
+      }}
+    >
       {label}
       {children}
     </label>

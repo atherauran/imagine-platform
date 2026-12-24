@@ -489,13 +489,15 @@ export function Competitions() {
         )
       }
     >
-      {code ? (
-        <Event code={code} filter={p.get('filter') || ''} key={code} />
-      ) : team ? (
-        <Team number={team} />
-      ) : (
-        <Browse />
-      )}
+      <TabContent active={code ? 'event:' + code : team ? 'team:' + team : 'browse'}>
+        {code ? (
+          <Event code={code} filter={p.get('filter') || ''} key={code} />
+        ) : team ? (
+          <Team number={team} />
+        ) : (
+          <Browse />
+        )}
+      </TabContent>
     </Page>
   )
 }

@@ -130,7 +130,6 @@ function Shell() {
         <div className="top">
           <div className="topInner">
             <Link className="team" to="/">
-              <img src="/icon-192.png" alt="19682" width="41" height="41" />
               Imagine Platform
             </Link>
             <nav>
@@ -151,7 +150,6 @@ function Shell() {
             </button>
             <strong>{page?.label}</strong>
             <strong className="mobileBrand">
-              <img src="/icon-64.png" width="28" height="28" alt="" />
               Imagine Platform
             </strong>
             <div className="spacer" />
