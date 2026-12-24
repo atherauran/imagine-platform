@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Plus, RefreshCw, Search, Check, ChevronRight, ArrowLeft } from 'lucide-react'
-import { Page, Card, Empty, Tabs, Pick } from './ui'
+import { Page, Card, Empty, Tabs, Pick, TabContent } from './ui'
 import { useApp, useI } from './store'
 import {
   eventPath,
@@ -71,7 +71,7 @@ function Browse() {
   }
   return (
     <>
-      <form className="tools" onSubmit={submit}>
+      <form className="tools competition-tools" onSubmit={submit}>
         <Tabs
           small
           active={type}
@@ -384,88 +384,90 @@ function Event({ code, filter }: { code: string; filter: string }) {
           ['compare', t('Compare', '对比')],
         ]}
       />
-      {tab === 'schedule' ? (
-        <>
-          <div className="tools">
-            <Pick placeholder={t('All teams', '全部队伍')} options={nums} value={team} change={select} />
-            {nums.includes('19682') && <button onClick={() => select('19682')}>19682</button>}
-          </div>
-          <Card>
-            <div className="scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>{t('Match', '场次')}</th>
-                    <th>{t('Local time', '本地时间')}</th>
-                    <th>{t('Red', '红方')}</th>
-                    <th>{t('Score', '比分')}</th>
-                    <th>{t('Blue', '蓝方')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleMatches.map((m) => {
-                    const side = (c: 'Red' | 'Blue') => (
-                      <td className={c.toLowerCase()}>
-                        {m.teams
-                          .filter((r) => r.alliance === c)
-                          .map((r) => (
-                            <Link key={r.teamNumber} to={teamLink(r.teamNumber)}>
-                              {r.teamNumber}{' '}
-                            </Link>
-                          ))}
-                      </td>
-                    )
-                    const when = m.actualStartTime || m.scheduledStartTime
-                    return (
-                      <tr key={m.id}>
-                        <td>{matchId(m)}</td>
-                        <td>{when ? date(when) + ' ' + time(when) : '—'}</td>
-                        {side('Red')}
-                        <td>
-                          <strong>
-                            {m.hasBeenPlayed && m.scores
-                              ? m.scores.red.totalPoints + ' : ' + m.scores.blue.totalPoints
-                              : '—'}
-                          </strong>
-                        </td>
-                        {side('Blue')}
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-            {!visibleMatches.length && (
-              <Empty>
-                {matches.length
-                  ? t('No matches for this team.', '这支队伍暂无比赛。')
-                  : t('No schedule available.', '暂无赛程。')}
-              </Empty>
-            )}
-          </Card>
-        </>
-      ) : (
-        <>
-          {tab === 'compare' && (
+      <TabContent active={tab}>
+        {tab === 'schedule' ? (
+          <>
             <div className="tools">
-              <Pick value={a} options={nums} placeholder={t('First team', '第一支队伍')} change={setA} />
-              <Pick value={b} options={nums} placeholder={t('Second team', '第二支队伍')} change={setB} />
+              <Pick placeholder={t('All teams', '全部队伍')} options={nums} value={team} change={select} />
+              {nums.includes('19682') && <button onClick={() => select('19682')}>19682</button>}
             </div>
-          )}
-          <Card>
-            <Standings
-              rows={tab === 'ranking' ? teams : teams.filter((r) => [a, b].includes(String(r.teamNumber)))}
-              code={code}
-            />
-          </Card>
-          <small>
-            {t(
-              'OPR estimates individual contribution without penalties. Phase averages and tips are alliance totals.',
-              'OPR 为不含罚分的个人贡献估算。阶段均分及翻转次数按联盟计算。',
+            <Card>
+              <div className="scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>{t('Match', '场次')}</th>
+                      <th>{t('Local time', '本地时间')}</th>
+                      <th>{t('Red', '红方')}</th>
+                      <th>{t('Score', '比分')}</th>
+                      <th>{t('Blue', '蓝方')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleMatches.map((m) => {
+                      const side = (c: 'Red' | 'Blue') => (
+                        <td className={c.toLowerCase()}>
+                          {m.teams
+                            .filter((r) => r.alliance === c)
+                            .map((r) => (
+                              <Link key={r.teamNumber} to={teamLink(r.teamNumber)}>
+                                {r.teamNumber}{' '}
+                              </Link>
+                            ))}
+                        </td>
+                      )
+                      const when = m.actualStartTime || m.scheduledStartTime
+                      return (
+                        <tr key={m.id}>
+                          <td>{matchId(m)}</td>
+                          <td>{when ? date(when) + ' ' + time(when) : '—'}</td>
+                          {side('Red')}
+                          <td>
+                            <strong>
+                              {m.hasBeenPlayed && m.scores
+                                ? m.scores.red.totalPoints + ' : ' + m.scores.blue.totalPoints
+                                : '—'}
+                            </strong>
+                          </td>
+                          {side('Blue')}
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              {!visibleMatches.length && (
+                <Empty>
+                  {matches.length
+                    ? t('No matches for this team.', '这支队伍暂无比赛。')
+                    : t('No schedule available.', '暂无赛程。')}
+                </Empty>
+              )}
+            </Card>
+          </>
+        ) : (
+          <>
+            {tab === 'compare' && (
+              <div className="tools">
+                <Pick value={a} options={nums} placeholder={t('First team', '第一支队伍')} change={setA} />
+                <Pick value={b} options={nums} placeholder={t('Second team', '第二支队伍')} change={setB} />
+              </div>
             )}
-          </small>
-        </>
-      )}
+            <Card>
+              <Standings
+                rows={tab === 'ranking' ? teams : teams.filter((r) => [a, b].includes(String(r.teamNumber)))}
+                code={code}
+              />
+            </Card>
+            <small>
+              {t(
+                'OPR estimates individual contribution without penalties. Phase averages and tips are alliance totals.',
+                'OPR 为不含罚分的个人贡献估算。阶段均分及翻转次数按联盟计算。',
+              )}
+            </small>
+          </>
+        )}
+      </TabContent>
       {path && <Feed feeds={[info]} reload={() => refresh(rev + 1)} />}
     </>
   )

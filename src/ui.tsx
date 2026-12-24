@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   Check,
   ChevronDown,
@@ -396,13 +404,39 @@ export function Tabs<T extends string>({
   change: (s: T) => void
   small?: boolean
 }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [indicator, setIndicator] = useState({ left: 0, width: 0 })
+  useLayoutEffect(() => {
+    const container = ref.current!
+    const update = () => {
+      const selected = container.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
+      if (selected) setIndicator({ left: selected.offsetLeft, width: selected.offsetWidth })
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(container)
+    container.querySelectorAll('button').forEach((button) => observer.observe(button))
+    return () => observer.disconnect()
+  }, [active, items.length])
   return (
-    <div className={small ? 'switch' : 'tabs'}>
+    <div className={small ? 'switch' : 'tabs'} ref={ref}>
+      <span
+        className="tab-indicator"
+        aria-hidden="true"
+        style={{ left: indicator.left, width: indicator.width }}
+      />
       {items.map(([id, label]) => (
         <button key={id} type="button" aria-pressed={id === active} onClick={() => change(id)}>
           {label}
         </button>
       ))}
+    </div>
+  )
+}
+export function TabContent({ active, children }: { active: string; children: ReactNode }) {
+  return (
+    <div key={active} className="tab-content">
+      {children}
     </div>
   )
 }
@@ -513,7 +547,12 @@ export function TaskLine({ row, compact = false }: { row: Item<'task'>; compact?
     }
   }
   return (
-    <div className={'taskline ' + d.status}>
+    <div
+      className={'taskline ' + d.status}
+      onClick={(e) => {
+        if (!(e.target as Element).closest('button')) edit(row)
+      }}
+    >
       <button
         className="icon"
         disabled={busy}

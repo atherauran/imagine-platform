@@ -803,19 +803,50 @@ button.announcement:hover:not(:disabled) {
 .switch button:hover {
   color: var(--accent);
 }
-.tabs button::after {
+/* The indicator moves between tabs without changing the buttons' hit areas. */
+.tabs,
+.switch {
+  position: relative;
+}
+.tabs button,
+.switch button {
+  position: relative;
+  z-index: 1;
+}
+.tab-indicator {
+  position: absolute;
+  pointer-events: none;
+}
+.tabs .tab-indicator {
+  bottom: 1px;
+  height: 2px;
+}
+.tabs .tab-indicator::after {
   content: '';
   position: absolute;
-  inset-inline: var(--tab-gutter);
-  bottom: -5px;
-  height: 2px;
+  inset: 0 var(--tab-gutter);
   background: var(--accent);
-  transform: scaleX(0);
-  opacity: 0;
 }
-.tabs button[aria-pressed='true']::after {
-  transform: scaleX(1);
-  opacity: 1;
+.switch .tab-indicator {
+  top: 3px;
+  bottom: 3px;
+  background: var(--surface);
+  border-radius: 6px;
+  box-shadow: 0 1px 4px #1a243423;
+}
+.tab-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--gap);
+}
+.setup-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.taskline {
+  cursor: pointer;
 }
 .switch {
   background: var(--soft);
@@ -832,8 +863,6 @@ button.announcement:hover:not(:disabled) {
   font-size: 13px;
 }
 .switch button[aria-pressed='true'] {
-  background: var(--surface);
-  box-shadow: 0 1px 4px #1a243423;
   color: var(--ink);
 }
 .tools > input,
@@ -2029,6 +2058,12 @@ textarea:focus-visible {
   width: 21px;
   height: 21px;
 }
+@media (min-width: 600px) {
+  .competition-tools {
+    flex-direction: row;
+    justify-content: center;
+  }
+}
 .competition-search {
   display: flex;
   gap: 8px;
@@ -2085,10 +2120,13 @@ textarea:focus-visible {
   .date-picker .picker-trigger svg {
     transform: none;
   }
-  .tabs button::after {
+  .tab-indicator {
     transition:
-      transform 170ms ease,
-      opacity 170ms ease;
+      left 220ms ease,
+      width 220ms ease;
+  }
+  .tab-content {
+    animation: tab-content-in 200ms ease-out both;
   }
   .switch button {
     transition:
@@ -2161,6 +2199,17 @@ textarea:focus-visible {
   from {
     opacity: 0;
     transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes tab-content-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
   }
   to {
     opacity: 1;

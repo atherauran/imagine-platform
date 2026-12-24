@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Check, Download, Plus, RotateCcw } from 'lucide-react'
 import { useApp, useI, persistent } from './store'
 import { download, rank, partners, weights, factors, type Factor, type Item } from './model'
-import { Page, Card, Pick, Filter, Tabs, Empty } from './ui'
+import { Page, Card, Pick, Filter, Tabs, TabContent, Empty } from './ui'
 import { eventPath, matchId, useFtc, type EventData } from './ftc'
 import { Feed, eventLink, LoadingData } from './competitions'
 import { roles } from './observations'
@@ -90,173 +90,176 @@ export function Scouting() {
           ['strategy', t('Strategy', '策略沙盘')],
         ]}
       />
-      {tab === 'strategy' ? (
-        <Sandbox />
-      ) : !code ? (
-        <Empty>
-          <Link className="link" to="/competitions">
-            {t('Add an event to start scouting', '请先在赛历中添加赛事')}
-          </Link>
-        </Empty>
-      ) : tab === 'rank' ? (
-        <Ranking key={code} rows={scouts} />
-      ) : (
-        <>
-          <div className="tools">
-            <Filter hint={t('Search team or match…', '搜索队号或场次…')} change={query} value={q} />
-            <button disabled={tab === 'pits' ? !pits.length : !shown.length} onClick={csv}>
-              <Download />
-              CSV
-            </button>
-            <button
-              className="primary"
-              onClick={() =>
-                open(
-                  tab === 'pits'
-                    ? { kind: 'pit', initial: { event: code } }
-                    : { kind: 'scout', initial: { event: code } },
-                )
-              }
-            >
-              <Plus />
-              {tab === 'pits' ? t('New profile', '新建档案') : t('Scout match', '记录比赛')}
-            </button>
-          </div>
-          {feed.pending ? (
-            <LoadingData />
-          ) : tab === 'pits' ? (
-            <Card title={t('Pit coverage', '档案覆盖') + '　' + pits.length + ' / ' + roster.length}>
-              {roster.filter(filter).map((team) => {
-                const r = pits.find((p) => p.data.team === team),
-                  role = roles.find(([k]) => k === r?.data.role)
-                return (
-                  <button
-                    className="line plain between"
-                    key={team}
-                    onClick={() => (r ? edit(r) : open({ kind: 'pit', initial: { team, event: code } }))}
-                  >
-                    <strong>{team}</strong>
-                    {role && t(role[1], role[2])}
-                    {r ? (
-                      <span className="row">
-                        {author(r)}
-                        <Check />
-                      </span>
-                    ) : (
-                      <span className="link">
-                        <Plus />
-                        {t('Add profile', '新建档案')}
-                      </span>
-                    )}
-                  </button>
-                )
-              })}
-            </Card>
-          ) : (
-            <>
-              <Card title={t('Observations', '比赛记录') + ' (' + shown.length + ')'}>
-                {!!shown.length ? (
-                  <div className="scroll observations">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>{t('Match', '场次')}</th>
-                          <th>{t('Team', '队伍')}</th>
-                          <th>Auto</th>
-                          <th>{t('TeleOp hive', '手动蜂房')}</th>
-                          <th>{t('Flowers', '花朵')}</th>
-                          <th>{t('Scout', '记录员')}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {shown.map((r) => (
-                          <tr key={r.id} onClick={() => edit(r)}>
-                            <td>
-                              <button className="plain">{r.data.match}</button>
-                            </td>
-                            <td className={r.data.alliance}>{r.data.team}</td>
-                            <td>{r.data.auto}</td>
-                            <td>{r.data.pollen + r.data.nectar}</td>
-                            <td>{r.data.flowerNectar + r.data.flowerPollen}</td>
-                            <td>{author(r)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <Empty>{t('No observations found.', '暂无比赛记录。')}</Empty>
-                )}
-              </Card>
-              <Card
-                title={t('Match coverage', '场次覆盖')}
-                actions={
-                  <label>
-                    <input type="checkbox" checked={missing} onChange={(e) => only(e.target.checked)} />
-                    {t('Incomplete only', '仅看未完成')}
-                  </label>
+      <TabContent active={tab}>
+        {tab === 'strategy' ? (
+          <Sandbox />
+        ) : !code ? (
+          <Empty>
+            <Link className="link" to="/competitions">
+              {t('Add an event to start scouting', '请先在赛历中添加赛事')}
+            </Link>
+          </Empty>
+        ) : tab === 'rank' ? (
+          <Ranking key={code} rows={scouts} />
+        ) : (
+          <>
+            <div className="tools">
+              <Filter hint={t('Search team or match…', '搜索队号或场次…')} change={query} value={q} />
+              <button disabled={tab === 'pits' ? !pits.length : !shown.length} onClick={csv}>
+                <Download />
+                CSV
+              </button>
+              <button
+                className="primary"
+                onClick={() =>
+                  open(
+                    tab === 'pits'
+                      ? { kind: 'pit', initial: { event: code } }
+                      : { kind: 'scout', initial: { event: code } },
+                  )
                 }
               >
-                {feed.data?.matches.map((m) => {
-                  const match = matchId(m),
-                    slots = [...m.teams]
-                      .sort(
-                        (a, b) => b.alliance.localeCompare(a.alliance) || a.station.localeCompare(b.station),
-                      )
-                      .map((s) => {
-                        const team = String(s.teamNumber)
-                        return {
-                          team,
-                          alliance: s.alliance === 'Red' ? ('red' as const) : ('blue' as const),
-                          observed: scouts.find((r) => r.data.match === match && r.data.team === team),
-                        }
-                      })
-                  if (
-                    !filter([match, ...slots.map((s) => s.team)].join(' ')) ||
-                    (missing && slots.every((s) => s.observed))
-                  )
-                    return null
+                <Plus />
+                {tab === 'pits' ? t('New profile', '新建档案') : t('Scout match', '记录比赛')}
+              </button>
+            </div>
+            {feed.pending ? (
+              <LoadingData />
+            ) : tab === 'pits' ? (
+              <Card title={t('Pit coverage', '档案覆盖') + '　' + pits.length + ' / ' + roster.length}>
+                {roster.filter(filter).map((team) => {
+                  const r = pits.find((p) => p.data.team === team),
+                    role = roles.find(([k]) => k === r?.data.role)
                   return (
-                    <div className="line coverage" key={m.id}>
-                      <span>
-                        {match}
-                        <small>{m.scheduledStartTime && time(m.scheduledStartTime)}</small>
-                      </span>
-                      {slots.map(({ team, alliance, observed }) => (
-                        <button
-                          className={alliance}
-                          key={team}
-                          onClick={() =>
-                            observed
-                              ? edit(observed)
-                              : open({ kind: 'scout', initial: { team, match, alliance, event: code } })
-                          }
-                        >
-                          {observed ? <Check /> : <Plus />}
-                          {team}
-                        </button>
-                      ))}
-                    </div>
+                    <button
+                      className="line plain between"
+                      key={team}
+                      onClick={() => (r ? edit(r) : open({ kind: 'pit', initial: { team, event: code } }))}
+                    >
+                      <strong>{team}</strong>
+                      {role && t(role[1], role[2])}
+                      {r ? (
+                        <span className="row">
+                          {author(r)}
+                          <Check />
+                        </span>
+                      ) : (
+                        <span className="link">
+                          <Plus />
+                          {t('Add profile', '新建档案')}
+                        </span>
+                      )}
+                    </button>
                   )
                 })}
-                {!feed.data?.matches.length && (
-                  <Empty>
-                    {t('No schedule. Enter a match manually above.', '暂无赛程，可手动记录比赛。')}
-                  </Empty>
-                )}
               </Card>
-            </>
-          )}
-          {path && !feed.pending && (
-            <div className="between">
-              <Feed feeds={[feed]} reload={() => refresh(rev + 1)} />
-              <Link className="link" to={eventLink(code)}>
-                {t('Official results', '官方结果')}
-              </Link>
-            </div>
-          )}
-        </>
-      )}
+            ) : (
+              <>
+                <Card title={t('Observations', '比赛记录') + ' (' + shown.length + ')'}>
+                  {!!shown.length ? (
+                    <div className="scroll observations">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>{t('Match', '场次')}</th>
+                            <th>{t('Team', '队伍')}</th>
+                            <th>Auto</th>
+                            <th>{t('TeleOp hive', '手动蜂房')}</th>
+                            <th>{t('Flowers', '花朵')}</th>
+                            <th>{t('Scout', '记录员')}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {shown.map((r) => (
+                            <tr key={r.id} onClick={() => edit(r)}>
+                              <td>
+                                <button className="plain">{r.data.match}</button>
+                              </td>
+                              <td className={r.data.alliance}>{r.data.team}</td>
+                              <td>{r.data.auto}</td>
+                              <td>{r.data.pollen + r.data.nectar}</td>
+                              <td>{r.data.flowerNectar + r.data.flowerPollen}</td>
+                              <td>{author(r)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <Empty>{t('No observations found.', '暂无比赛记录。')}</Empty>
+                  )}
+                </Card>
+                <Card
+                  title={t('Match coverage', '场次覆盖')}
+                  actions={
+                    <label>
+                      <input type="checkbox" checked={missing} onChange={(e) => only(e.target.checked)} />
+                      {t('Incomplete only', '仅看未完成')}
+                    </label>
+                  }
+                >
+                  {feed.data?.matches.map((m) => {
+                    const match = matchId(m),
+                      slots = [...m.teams]
+                        .sort(
+                          (a, b) =>
+                            b.alliance.localeCompare(a.alliance) || a.station.localeCompare(b.station),
+                        )
+                        .map((s) => {
+                          const team = String(s.teamNumber)
+                          return {
+                            team,
+                            alliance: s.alliance === 'Red' ? ('red' as const) : ('blue' as const),
+                            observed: scouts.find((r) => r.data.match === match && r.data.team === team),
+                          }
+                        })
+                    if (
+                      !filter([match, ...slots.map((s) => s.team)].join(' ')) ||
+                      (missing && slots.every((s) => s.observed))
+                    )
+                      return null
+                    return (
+                      <div className="line coverage" key={m.id}>
+                        <span>
+                          {match}
+                          <small>{m.scheduledStartTime && time(m.scheduledStartTime)}</small>
+                        </span>
+                        {slots.map(({ team, alliance, observed }) => (
+                          <button
+                            className={alliance}
+                            key={team}
+                            onClick={() =>
+                              observed
+                                ? edit(observed)
+                                : open({ kind: 'scout', initial: { team, match, alliance, event: code } })
+                            }
+                          >
+                            {observed ? <Check /> : <Plus />}
+                            {team}
+                          </button>
+                        ))}
+                      </div>
+                    )
+                  })}
+                  {!feed.data?.matches.length && (
+                    <Empty>
+                      {t('No schedule. Enter a match manually above.', '暂无赛程，可手动记录比赛。')}
+                    </Empty>
+                  )}
+                </Card>
+              </>
+            )}
+            {path && !feed.pending && (
+              <div className="between">
+                <Feed feeds={[feed]} reload={() => refresh(rev + 1)} />
+                <Link className="link" to={eventLink(code)}>
+                  {t('Official results', '官方结果')}
+                </Link>
+              </div>
+            )}
+          </>
+        )}
+      </TabContent>
     </Page>
   )
 }

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Plus, Download, Pin, Copy, ChevronRight } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { useApp, useI } from './store'
-import { Card, Page, Empty, TaskLine, Filter, Pick, Tabs, statusLabels } from './ui'
+import { Card, Page, Empty, TaskLine, Filter, Pick, Tabs, TabContent, statusLabels } from './ui'
 import { download, sortDue } from './model'
 export function Engineering() {
   const { list, open, edit, author, name, members } = useApp(),
@@ -67,74 +67,78 @@ export function Engineering() {
           ['setups', t('Robot setups', '机器人配置')],
         ]}
       />
-      {tab === 'logs' ? (
-        <>
-          <div className="tools">
-            <Filter value={q} change={query} hint={t('Search entries…', '搜索日志…')} />
-            <Pick
-              value={system}
-              change={filter}
-              options={[...new Set(logs.map((r) => r.data.system))]}
-              placeholder={t('All subsystems', '所有子系统')}
-            />
-            <Pick
-              value={person}
-              change={select}
-              options={members.filter((m) => m.status === 'active').map((m) => [m.id, m.name])}
-              placeholder={t('All contributors', '所有成员')}
-            />
-          </div>
-          <Card>
-            <div className="scroll">
-              <table className="logs">
-                <thead>
-                  <tr>
-                    <th>{t('Date', '日期')}</th>
-                    <th>{t('Entry', '内容')}</th>
-                    <th>{t('Subsystem', '子系统')}</th>
-                    <th>{t('Contributors', '参与者')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((r) => (
-                    <tr key={r.id} onClick={() => edit(r)}>
-                      <td>{date(r.data.date, true)}</td>
-                      <td>
-                        <button className="plain">{r.data.title}</button>
-                        <small>{r.data.notes}</small>
-                      </td>
-                      <td>
-                        <span className="tag">{r.data.system}</span>
-                      </td>
-                      <td>{[author(r), ...r.data.people.map(name)].join(', ')}</td>
+      <TabContent active={tab}>
+        {tab === 'logs' ? (
+          <>
+            <div className="tools">
+              <Filter value={q} change={query} hint={t('Search entries…', '搜索日志…')} />
+              <Pick
+                value={system}
+                change={filter}
+                options={[...new Set(logs.map((r) => r.data.system))]}
+                placeholder={t('All subsystems', '所有子系统')}
+              />
+              <Pick
+                value={person}
+                change={select}
+                options={members.filter((m) => m.status === 'active').map((m) => [m.id, m.name])}
+                placeholder={t('All contributors', '所有成员')}
+              />
+            </div>
+            <Card>
+              <div className="scroll">
+                <table className="logs">
+                  <thead>
+                    <tr>
+                      <th>{t('Date', '日期')}</th>
+                      <th>{t('Entry', '内容')}</th>
+                      <th>{t('Subsystem', '子系统')}</th>
+                      <th>{t('Contributors', '参与者')}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {!filtered.length && <Empty>{t('No entries found.', '暂无日志。')}</Empty>}
+                  </thead>
+                  <tbody>
+                    {filtered.map((r) => (
+                      <tr key={r.id} onClick={() => edit(r)}>
+                        <td>{date(r.data.date, true)}</td>
+                        <td>
+                          <button className="plain">{r.data.title}</button>
+                          <small>{r.data.notes}</small>
+                        </td>
+                        <td>
+                          <span className="tag">{r.data.system}</span>
+                        </td>
+                        <td>{[author(r), ...r.data.people.map(name)].join(', ')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {!filtered.length && <Empty>{t('No entries found.', '暂无日志。')}</Empty>}
+            </Card>
+          </>
+        ) : (
+          <Card>
+            {setups.map((s) => (
+              <div className="line between" key={s.id}>
+                <button className="plain hit" onClick={() => edit(s)}>
+                  {s.data.title}
+                  <small className="setup-meta">
+                    <span>
+                      {s.data.logs.length} {t(s.data.logs.length === 1 ? 'change' : 'changes', '项改动')}
+                    </span>
+                    <span>{date(s.created)}</span>
+                  </small>
+                </button>
+                <button onClick={() => open({ kind: 'setup', initial: { base: s.id } })}>
+                  <Copy />
+                  {t('New version', '新版本')}
+                </button>
+              </div>
+            ))}
+            {!setups.length && <Empty>{t('No setups yet.', '暂无配置。')}</Empty>}
           </Card>
-        </>
-      ) : (
-        <Card>
-          {setups.map((s) => (
-            <div className="line between" key={s.id}>
-              <button className="plain hit" onClick={() => edit(s)}>
-                {s.data.title}
-                <small>
-                  {s.data.logs.length} {t(s.data.logs.length === 1 ? 'change' : 'changes', '项改动')}　
-                  {date(s.created)}
-                </small>
-              </button>
-              <button onClick={() => open({ kind: 'setup', initial: { base: s.id } })}>
-                <Copy />
-                {t('New version', '新版本')}
-              </button>
-            </div>
-          ))}
-          {!setups.length && <Empty>{t('No setups yet.', '暂无配置。')}</Empty>}
-        </Card>
-      )}
+        )}
+      </TabContent>
     </Page>
   )
 }
@@ -182,56 +186,58 @@ export function Tasks() {
           ['notes', t('Notes & announcements', '备忘与公告')],
         ]}
       />
-      <div className="tools">
-        <Filter value={q} change={query} hint={t('Search…', '搜索…')} />
-        {tab === 'tasks' && (
-          <>
-            <Pick
-              placeholder={t('All statuses', '全部状态')}
-              options={[
-                ['open', t('Open tasks', '未完成')],
-                ...(Object.entries(statusLabels(t)) as [string, string][]),
-              ]}
-              value={status}
-              change={filter}
-            />
-            <Pick
-              value={person}
-              change={select}
-              placeholder={t('All assignees', '所有负责人')}
-              options={members
-                .filter((m) => m.status === 'active')
-                .map((m) => [m.id, m.id === me.id ? t('Assigned to me', '分配给我') : m.name])}
-            />
-          </>
+      <TabContent active={tab}>
+        <div className="tools">
+          <Filter value={q} change={query} hint={t('Search…', '搜索…')} />
+          {tab === 'tasks' && (
+            <>
+              <Pick
+                placeholder={t('All statuses', '全部状态')}
+                options={[
+                  ['open', t('Open tasks', '未完成')],
+                  ...(Object.entries(statusLabels(t)) as [string, string][]),
+                ]}
+                value={status}
+                change={filter}
+              />
+              <Pick
+                value={person}
+                change={select}
+                placeholder={t('All assignees', '所有负责人')}
+                options={members
+                  .filter((m) => m.status === 'active')
+                  .map((m) => [m.id, m.id === me.id ? t('Assigned to me', '分配给我') : m.name])}
+              />
+            </>
+          )}
+        </div>
+        {tab === 'tasks' ? (
+          <Card>
+            {tasks.map((row) => (
+              <TaskLine key={row.id} row={row} />
+            ))}
+            {!tasks.length && <Empty>{t('No matching tasks.', '暂无匹配的任务。')}</Empty>}
+          </Card>
+        ) : (
+          <Card>
+            {notes.map((r) => (
+              <button key={r.id} className="line plain between" onClick={() => edit(r)}>
+                <div className="hit">
+                  <h3>
+                    {r.data.pinned && <Pin />} {r.data.title}
+                  </h3>
+                  <p>{r.data.notes}</p>
+                  <small>
+                    {author(r)}　{date(r.updated)}
+                  </small>
+                </div>
+                <ChevronRight />
+              </button>
+            ))}
+            {!notes.length && <Empty>{t('No notes yet.', '暂无备忘。')}</Empty>}
+          </Card>
         )}
-      </div>
-      {tab === 'tasks' ? (
-        <Card>
-          {tasks.map((row) => (
-            <TaskLine key={row.id} row={row} />
-          ))}
-          {!tasks.length && <Empty>{t('No matching tasks.', '暂无匹配的任务。')}</Empty>}
-        </Card>
-      ) : (
-        <Card>
-          {notes.map((r) => (
-            <button key={r.id} className="line plain between" onClick={() => edit(r)}>
-              <div className="hit">
-                <h3>
-                  {r.data.pinned && <Pin />} {r.data.title}
-                </h3>
-                <p>{r.data.notes}</p>
-                <small>
-                  {author(r)}　{date(r.updated)}
-                </small>
-              </div>
-              <ChevronRight />
-            </button>
-          ))}
-          {!notes.length && <Empty>{t('No notes yet.', '暂无备忘。')}</Empty>}
-        </Card>
-      )}
+      </TabContent>
     </Page>
   )
 }

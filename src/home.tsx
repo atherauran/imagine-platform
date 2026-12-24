@@ -16,7 +16,7 @@ import {
   Layers,
 } from 'lucide-react'
 import { useApp, useI } from './store'
-import { Card, TaskLine, Empty, MiniChart, Tabs, Avatar, Modal, Filter, labels } from './ui'
+import { Card, TaskLine, Empty, MiniChart, TabContent, Tabs, Avatar, Modal, Filter, labels } from './ui'
 import { dateDelta, sortDue, summarize, type Item, type Mode } from './model'
 import { useResults } from './practice'
 import { eventPath, matchId, useFtc, type EventData } from './ftc'
@@ -143,16 +143,18 @@ function Snapshot() {
         />
       }
     >
-      {recent.length > 0 && (
-        <Link to="/practice" className="stats">
-          <strong>{auto ? +m.avg.toFixed(1) + '%' : m.avg.toFixed(1)}</strong>
-          {auto ? t('success rate', '成功率') : t('avg tips per run', '平均翻转次数')}
-          <span>
-            {m.n} {auto ? t('attempts', '次尝试') : t('runs', '轮')}
-          </span>
-        </Link>
-      )}
-      <MiniChart values={m.values} percent={auto} labels={recent.map(({ s }) => date(s.data.date))} />
+      <TabContent active={mode}>
+        {recent.length > 0 && (
+          <Link to="/practice" className="stats">
+            <strong>{auto ? +m.avg.toFixed(1) + '%' : m.avg.toFixed(1)}</strong>
+            {auto ? t('success rate', '成功率') : t('avg tips per run', '平均翻转次数')}
+            <span>
+              {m.n} {auto ? t('attempts', '次尝试') : t('runs', '轮')}
+            </span>
+          </Link>
+        )}
+        <MiniChart values={m.values} percent={auto} labels={recent.map(({ s }) => date(s.data.date))} />
+      </TabContent>
     </Card>
   )
 }

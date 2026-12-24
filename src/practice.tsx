@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useContext } from 'react'
 import { Plus, Timer, Download, Volume2, VolumeX, Maximize, RotateCcw, X } from 'lucide-react'
 import { useApp, useI, persistent } from './store'
-import { Page, Card, Tabs, Pick, MiniChart, Empty, PanelClosing } from './ui'
+import { Page, Card, Tabs, Pick, MiniChart, Empty, PanelClosing, TabContent } from './ui'
 import { download, summarize, type Mode } from './model'
 export function useResults() {
   const { list, name } = useApp()
@@ -95,53 +95,59 @@ export function Practice() {
         active={mode}
         change={(v) => setMode(v as Mode)}
       />
-      <div className="tools">
-        {!tele && (
+      <TabContent active={mode}>
+        <div className="tools">
+          {!tele && (
+            <Pick
+              value={routine}
+              change={setRoutine}
+              options={routines.map((r) => [r.id, r.data.title])}
+              placeholder={t('All routines', '所有路线')}
+            />
+          )}
           <Pick
-            value={routine}
-            change={setRoutine}
-            options={routines.map((r) => [r.id, r.data.title])}
-            placeholder={t('All routines', '所有路线')}
+            value={setup}
+            change={setSetup}
+            options={setups.map((s) => [s.id, s.data.title])}
+            placeholder={t('All setups', '所有配置')}
           />
-        )}
-        <Pick
-          value={setup}
-          change={setSetup}
-          options={setups.map((s) => [s.id, s.data.title])}
-          placeholder={t('All setups', '所有配置')}
-        />
-        <Pick
-          value={driver}
-          change={setDriver}
-          options={members.filter((m) => m.status === 'active').map((m) => [m.id, m.name])}
-          placeholder={t('All drivers', '所有操作手')}
-        />
-        <div className="spacer" />
-        <button disabled={!rows.length} onClick={csv}>
-          <Download />
-          CSV
-        </button>
-      </div>
-      <Card
-        title={tele ? t('Hive tips per run', '每轮蜂巢翻转数') : t('Success rate', '成功率')}
-        actions={
-          <span className="muted">
-            {summary.n} {tele ? t('runs', '轮') : t('attempts', '次尝试')}
-          </span>
-        }
-      >
-        {rows.length > 0 && (
-          <div className="stats">
-            <strong>{tele ? summary.avg.toFixed(1) : summary.avg.toFixed(1) + '%'}</strong>
-            {tele ? t('average', '平均值') : summary.success + ' ' + t('successes', '次成功')}
-            <span>
-              {t('Standard deviation', '标准差')}　
-              {rows.length > 1 ? summary.sd.toFixed(1) + (tele ? '' : ' pp') : '—'}
+          <Pick
+            value={driver}
+            change={setDriver}
+            options={members.filter((m) => m.status === 'active').map((m) => [m.id, m.name])}
+            placeholder={t('All drivers', '所有操作手')}
+          />
+          <div className="spacer" />
+          <button disabled={!rows.length} onClick={csv}>
+            <Download />
+            CSV
+          </button>
+        </div>
+        <Card
+          title={tele ? t('Hive tips per run', '每轮蜂巢翻转数') : t('Success rate', '成功率')}
+          actions={
+            <span className="muted">
+              {summary.n} {tele ? t('runs', '轮') : t('attempts', '次尝试')}
             </span>
-          </div>
-        )}
-        <MiniChart values={summary.values} labels={rows.map(({ s }) => date(s.data.date))} percent={!tele} />
-      </Card>
+          }
+        >
+          {rows.length > 0 && (
+            <div className="stats">
+              <strong>{tele ? summary.avg.toFixed(1) : summary.avg.toFixed(1) + '%'}</strong>
+              {tele ? t('average', '平均值') : summary.success + ' ' + t('successes', '次成功')}
+              <span>
+                {t('Standard deviation', '标准差')}　
+                {rows.length > 1 ? summary.sd.toFixed(1) + (tele ? '' : ' pp') : '—'}
+              </span>
+            </div>
+          )}
+          <MiniChart
+            values={summary.values}
+            labels={rows.map(({ s }) => date(s.data.date))}
+            percent={!tele}
+          />
+        </Card>
+      </TabContent>
       <Tabs
         active={tab}
         change={view}
@@ -151,81 +157,85 @@ export function Practice() {
           ...(!tele ? [['routines', t('Routines', '路线')] as [string, string]] : []),
         ]}
       />
-      {tab === 'setups' ? (
-        <Card>
-          {groups.map((g) => {
-            const m = summarize(
-              rows.filter(({ s }) => s.data.setup === g).map(({ r }) => r.data),
-              mode,
-            )
-            return (
-              <div className="between line" key={g}>
-                <strong>{title(g) || t('Unspecified', '未指定')}</strong>
-                <span>
-                  {m.n} {tele ? t('runs', '轮') : t('attempts', '次尝试')}　{m.avg.toFixed(1)}
-                  {tele ? t(' avg tips', ' 次平均翻转') : '%'}
-                </span>
-              </div>
-            )
-          })}
-          {!groups.length && <Empty>{t('No results yet.', '暂无成绩。')}</Empty>}
-        </Card>
-      ) : tab === 'routines' && !tele ? (
-        <Card
-          title={t('Auto routines', '自动路线')}
-          actions={
-            <button onClick={() => open({ kind: 'routine' })}>
-              <Plus />
-              {t('New routine', '新建路线')}
-            </button>
-          }
-        >
-          {routines.map((r) => (
-            <button className="line plain" key={r.id} onClick={() => edit(r)}>
-              {r.data.title}
-              <small>{r.data.goal}</small>
-            </button>
-          ))}
-        </Card>
-      ) : (
-        <div className="stack">
-          {filtered
-            .sort((a, b) => b.data.date.localeCompare(a.data.date))
-            .map((s) => {
-              const entries = rows.filter((row) => row.s.id === s.id).reverse()
+      <TabContent active={tab + mode}>
+        {tab === 'setups' ? (
+          <Card>
+            {groups.map((g) => {
+              const m = summarize(
+                rows.filter(({ s }) => s.data.setup === g).map(({ r }) => r.data),
+                mode,
+              )
               return (
-                <Card
-                  key={s.id}
-                  title={
-                    <button className="plain" onClick={() => edit(s)}>
-                      {date(s.data.date)}　{title(s.data.routine)} {title(s.data.setup)}
-                      <small>{s.data.drivers.map(name).join(', ') || author(s)}</small>
-                    </button>
-                  }
-                  actions={
-                    <button onClick={() => open({ kind: 'result', initial: { session: s.id } })}>
-                      <Plus />
-                      {t('Log result', '记录成绩')}
-                    </button>
-                  }
-                >
-                  {entries.map(({ r }) => (
-                    <button className="line plain between" key={r.id} onClick={() => edit(r)}>
-                      <span className="muted">{time(r.created)}</span>
-                      <span className="hit">{r.data.notes}</span>
-                      <strong>
-                        {tele
-                          ? r.data.tips + t(r.data.tips === 1 ? ' tip' : ' tips', ' 次翻转')
-                          : r.data.success + ' / ' + r.data.attempts}
-                      </strong>
-                    </button>
-                  ))}
-                </Card>
+                <div className="between line" key={g}>
+                  <strong>{title(g) || t('Unspecified', '未指定')}</strong>
+                  <span>
+                    {m.n} {tele ? t('runs', '轮') : t('attempts', '次尝试')}　{m.avg.toFixed(1)}
+                    {tele ? t(' avg tips', ' 次平均翻转') : '%'}
+                  </span>
+                </div>
               )
             })}
-          {!filtered.length && <Empty>{t('Start a session to log results.', '开始训练后记录成绩。')}</Empty>}
-        </div>
-      )}
+            {!groups.length && <Empty>{t('No results yet.', '暂无成绩。')}</Empty>}
+          </Card>
+        ) : tab === 'routines' && !tele ? (
+          <Card
+            title={t('Auto routines', '自动路线')}
+            actions={
+              <button onClick={() => open({ kind: 'routine' })}>
+                <Plus />
+                {t('New routine', '新建路线')}
+              </button>
+            }
+          >
+            {routines.map((r) => (
+              <button className="line plain" key={r.id} onClick={() => edit(r)}>
+                {r.data.title}
+                <small>{r.data.goal}</small>
+              </button>
+            ))}
+          </Card>
+        ) : (
+          <div className="stack">
+            {filtered
+              .sort((a, b) => b.data.date.localeCompare(a.data.date))
+              .map((s) => {
+                const entries = rows.filter((row) => row.s.id === s.id).reverse()
+                return (
+                  <Card
+                    key={s.id}
+                    title={
+                      <button className="plain" onClick={() => edit(s)}>
+                        {date(s.data.date)}　{title(s.data.routine)} {title(s.data.setup)}
+                        <small>{s.data.drivers.map(name).join(', ') || author(s)}</small>
+                      </button>
+                    }
+                    actions={
+                      <button onClick={() => open({ kind: 'result', initial: { session: s.id } })}>
+                        <Plus />
+                        {t('Log result', '记录成绩')}
+                      </button>
+                    }
+                  >
+                    {entries.map(({ r }) => (
+                      <button className="line plain between" key={r.id} onClick={() => edit(r)}>
+                        <span className="muted">{time(r.created)}</span>
+                        <span className="hit">{r.data.notes}</span>
+                        <strong>
+                          {tele
+                            ? r.data.tips + t(r.data.tips === 1 ? ' tip' : ' tips', ' 次翻转')
+                            : r.data.success + ' / ' + r.data.attempts}
+                        </strong>
+                      </button>
+                    ))}
+                  </Card>
+                )
+              })}
+            {!filtered.length && (
+              <Empty>{t('Start a session to log results.', '开始训练后记录成绩。')}</Empty>
+            )}
+          </div>
+        )}
+      </TabContent>
     </Page>
   )
 }
