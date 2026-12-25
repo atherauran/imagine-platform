@@ -149,7 +149,8 @@ try {
     1440, 1361, 1360, 1201, 1200, 1120, 1050, 960, 900, 880, 871, 870, 860, 859, 620, 390, 320,
   ]) {
     await page.setViewportSize({ width, height: 844 })
-    assert.equal(await page.locator('.top .palette-trigger kbd').isVisible(), true, 'Shortcut at ' + width)
+    assert.equal(await page.locator('.top .palette-trigger').isVisible(), true, 'Palette button at ' + width)
+    assert.equal(await page.locator('.top .palette-trigger kbd').isVisible(), width > 870, 'Shortcut at ' + width)
     assert.equal(
       await page.locator('.topInner').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
       true,
@@ -163,6 +164,10 @@ try {
       assert.ok(right <= palette, 'Navigation overlaps actions at ' + width)
     }
   }
+  await page.getByRole('button', { name: 'Command palette', exact: true }).click()
+  await page.locator('dialog.command-palette[open]').waitFor()
+  await page.keyboard.press('Escape')
+  await page.locator('dialog.command-palette[open]').waitFor({ state: 'detached' })
   await page.setViewportSize({ width: 1280, height: 860 })
   await page.locator('.top nav').getByRole('link', { name: 'Engineering' }).click()
   await button('New entry')

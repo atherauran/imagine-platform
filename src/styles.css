@@ -1694,9 +1694,14 @@ button.hero:hover:not(:disabled) {
     display: none;
   }
 }
+.top .palette-trigger kbd {
+  display: inline-block;
+  white-space: nowrap;
+}
 @media (max-width: 870px) {
   .top nav,
   .top .profile,
+  .top .palette-trigger kbd,
   .team {
     display: none;
   }
@@ -2024,10 +2029,6 @@ textarea:focus-visible {
   flex: none;
   gap: 6px;
   padding-inline: 6px;
-}
-.top .palette-trigger kbd {
-  display: inline-block;
-  white-space: nowrap;
 }
 dialog.command-palette {
   inset: min(13dvh, 110px) 0 auto;
