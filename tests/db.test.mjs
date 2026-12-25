@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-test('Postgres membership, permissions, private photos, note history and versions', async () => {
+test('Postgres membership, permissions, private photos and record versions', async () => {
   const db = new PGlite()
   try {
     for (const file of readdirSync('backend/migrations').sort()) {
@@ -64,7 +64,9 @@ test('Postgres membership, permissions, private photos, note history and version
     assert.equal(updated.version, 2)
     assert.ok(updated.change_id > before)
     assert.equal((await rows(change)).length, 0)
-    assert.equal((await rows('select * from revisions')).length, 1)
+    await assert.rejects(rows('select * from revisions'), { code: '42501' })
+    await db.exec('reset role')
+    assert.equal((await rows('select count(*)::int as count from revisions'))[0].count, 0)
     await user(0)
     await db.query("update members set status='disabled' where id=$1", [ids[1]])
     await user(1)

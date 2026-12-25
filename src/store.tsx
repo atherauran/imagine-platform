@@ -219,18 +219,11 @@ function useWorkspace(c: Connection) {
   const { t } = useI(),
     me = c.me!,
     admin = me.role === 'admin'
-  const [panels, setPanels] = useState<(Panel & { panelId: number; closing: boolean })[]>([]),
-    [message, setMessage] = useState('')
+  const [panels, setPanels] = useState<(Panel & { panelId: number; closing: boolean })[]>([])
   const panelRef = useRef(panels)
   const panelSequence = useRef(0)
   const panelTimers = useRef<ReturnType<typeof setTimeout>[]>([])
   useEffect(() => () => panelTimers.current.forEach(clearTimeout), [])
-  useEffect(() => {
-    if (message) {
-      const id = setTimeout(() => setMessage(''), 3200)
-      return () => clearTimeout(id)
-    }
-  }, [message])
   const all = c.records
     .filter((r) => !r.deleted)
     .sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated))
@@ -263,10 +256,6 @@ function useWorkspace(c: Connection) {
       if (row && rows.find((r) => r.id === row.id)?.version !== row.version) throw Error(conflict)
       if (rows.some((r) => !r.deleted && r.id !== row?.id && sameIdentity(r, kind, data, me.id)))
         throw Error(t('Already exists. Edit the existing entry.', '已有记录，请编辑原记录。'))
-      if (row?.kind === 'note') {
-        const key = 'history:' + row.id
-        localStorage.setItem(key, JSON.stringify([row, ...JSON.parse(localStorage.getItem(key) || '[]')]))
-      }
       item = {
         id: crypto.randomUUID(),
         created: now,
@@ -319,8 +308,6 @@ function useWorkspace(c: Connection) {
     open,
     edit,
     close,
-    message,
-    notify: setMessage,
   }
 }
 function sameIdentity(row: Item, kind: Kind, data: Models[Kind], user: string) {

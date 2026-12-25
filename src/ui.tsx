@@ -331,7 +331,13 @@ export function DatePicker({
         />
       )}
       {open && (
-        <div ref={calendar} popover="manual" className="picker-menu calendar" role="dialog" aria-label={label}>
+        <div
+          ref={calendar}
+          popover="manual"
+          className="picker-menu calendar"
+          role="dialog"
+          aria-label={label}
+        >
           <div className="calendar-head">
             <button
               type="button"
@@ -560,9 +566,10 @@ export function statusLabels(t: (a: string, b: string) => string) {
   }
 }
 export function TaskLine({ row, compact = false }: { row: Item<'task'>; compact?: boolean }) {
-  const { name, save, edit, notify } = useApp(),
+  const { name, save, edit } = useApp(),
     { t, date } = useI(),
-    [busy, setBusy] = useState(false)
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('')
   const d = row.data,
     diff = dateDelta(d.due),
     done = d.status === 'done'
@@ -570,46 +577,54 @@ export function TaskLine({ row, compact = false }: { row: Item<'task'>; compact?
     Icon = icons[d.status]
   async function toggle() {
     setBusy(true)
+    setError('')
     try {
       await save('task', { ...d, status: done ? 'todo' : 'done' }, row)
     } catch (e) {
-      notify((e as Error).message)
+      setError((e as Error).message)
     } finally {
       setBusy(false)
     }
   }
   return (
-    <div
-      className={'taskline ' + d.status}
-      onClick={(e) => {
-        if (!(e.target as Element).closest('button')) edit(row)
-      }}
-    >
-      <button
-        className="icon"
-        disabled={busy}
-        aria-label={done ? t('Reopen task', '重新打开') : t('Complete task', '完成任务')}
-        onClick={toggle}
+    <>
+      <div
+        className={'taskline ' + d.status}
+        onClick={(e) => {
+          if (!(e.target as Element).closest('button')) edit(row)
+        }}
       >
-        <Icon />
-      </button>
-      <button className="plain hit" onClick={() => edit(row)}>
-        {d.title}
-      </button>
-      {!compact && (
-        <>
-          <span className="avatars">
-            {d.people.map((p) => (
-              <Avatar key={p} id={p} name={name(p)} />
-            ))}
-          </span>
-          <span className={'tag ' + d.status}>{statusLabels(t)[d.status as Status]}</span>
-        </>
+        <button
+          className="icon"
+          disabled={busy}
+          aria-label={done ? t('Reopen task', '重新打开') : t('Complete task', '完成任务')}
+          onClick={toggle}
+        >
+          <Icon />
+        </button>
+        <button className="plain hit" onClick={() => edit(row)}>
+          {d.title}
+        </button>
+        {!compact && (
+          <>
+            <span className="avatars">
+              {d.people.map((p) => (
+                <Avatar key={p} id={p} name={name(p)} />
+              ))}
+            </span>
+            <span className={'tag ' + d.status}>{statusLabels(t)[d.status as Status]}</span>
+          </>
+        )}
+        <span className={'due ' + (!done && diff <= 0 ? 'soon' : '')}>
+          {diff === 0 ? t('Today', '今天') : diff === 1 ? t('Tomorrow', '明天') : date(d.due)}
+        </span>
+      </div>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
       )}
-      <span className={'due ' + (!done && diff <= 0 ? 'soon' : '')}>
-        {diff === 0 ? t('Today', '今天') : diff === 1 ? t('Tomorrow', '明天') : date(d.due)}
-      </span>
-    </div>
+    </>
   )
 }
 export function MiniChart({

@@ -303,7 +303,7 @@ function Team({ number }: { number: string }) {
 }
 function Event({ code, filter }: { code: string; filter: string }) {
   const { t, date, time } = useI(),
-    { list, edit, save, notify } = useApp()
+    { list, edit, save } = useApp()
   const path = eventPath(code),
     [rev, refresh] = useState(0)
   const info = useFtc<EventData>(path, '', rev)
@@ -312,7 +312,8 @@ function Event({ code, filter }: { code: string; filter: string }) {
   const [tab, view] = useState('schedule'),
     [selectedTeam, select] = useState(filter),
     [a, setA] = useState(''),
-    [b, setB] = useState('')
+    [b, setB] = useState(''),
+    [followError, setFollowError] = useState('')
   if (info.pending) return <LoadingData />
   if (info.error && !e && !local) return <Feed feeds={[info]} reload={() => refresh(rev + 1)} />
   const matches = e?.matches || []
@@ -328,18 +329,19 @@ function Event({ code, filter }: { code: string; filter: string }) {
     ? matches.filter((m) => m.teams.some((r) => String(r.teamNumber) === team))
     : matches
   async function follow() {
-    if (e)
-      try {
-        await save('event', {
-          code,
-          title: e.name,
-          start: e.start,
-          end: e.end,
-          city: e.city || e.country || '',
-        })
-      } catch (err) {
-        notify((err as Error).message)
-      }
+    if (!e) return
+    setFollowError('')
+    try {
+      await save('event', {
+        code,
+        title: e.name,
+        start: e.start,
+        end: e.end,
+        city: e.city || e.country || '',
+      })
+    } catch (err) {
+      setFollowError((err as Error).message)
+    }
   }
   return (
     <>
@@ -370,6 +372,11 @@ function Event({ code, filter }: { code: string; filter: string }) {
             </Link>
           )}
         </div>
+        {!local && followError && (
+          <p className="error" role="alert">
+            {followError}
+          </p>
+        )}
       </Card>
       <Tabs
         active={tab}

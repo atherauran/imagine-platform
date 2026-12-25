@@ -102,8 +102,7 @@ export function Auth({ c }: { c: Connection }) {
 function Password({ member, close }: { member?: Member; close: () => void }) {
   const { t } = useI(),
     [busy, setBusy] = useState(false),
-    [error, fail] = useState(''),
-    { notify } = useApp()
+    [error, fail] = useState('')
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const fields = new FormData(e.currentTarget),
@@ -113,7 +112,6 @@ function Password({ member, close }: { member?: Member; close: () => void }) {
     try {
       await request('/password', 'PUT', { target: member?.id, password })
       close()
-      notify(t('Password updated', '密码已更新'))
     } catch (e) {
       fail((e as Error).message)
     } finally {

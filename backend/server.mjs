@@ -204,7 +204,7 @@ function signal(target, status) {
 
 async function workspace(req, db, me, path, url) {
   const method = req.method
-  const match = /^\/(records|history|members|photos)\/([^/]+)$/.exec(path)
+  const match = /^\/(records|members|photos)\/([^/]+)$/.exec(path)
   const [, resource, id] = match ?? []
   if (id) requireValue(uuid.test(id))
   if (method === 'GET' && path === '/sync') {
@@ -223,13 +223,6 @@ async function workspace(req, db, me, path, url) {
     return { value: { members, cursor, more, rows: rows.map(({ change_id, ...row }) => row) } }
   }
   requireValue(me.status === 'active', 403, 'Active membership required')
-  if (method === 'GET' && resource === 'history') {
-    const { rows } = await db.query(
-      'select version,editor,updated,data from public.revisions where record_id=$1 order by version desc',
-      [id],
-    )
-    return { value: rows }
-  }
   if (method === 'POST' && path === '/records') {
     const { kind, data } = await json(req, 220000)
     const {

@@ -1,5 +1,5 @@
 type Config = {
-  IMAGINE_ORIGIN?: string
+  IMAGINE_BACKEND?: { fetch(request: Request): Promise<Response> }
   IMAGINE_PROXY_KEY?: string
 }
 
@@ -9,8 +9,14 @@ export async function onRequest({ request, env }: { request: Request; env: Confi
       { message: 'Workspace unavailable' },
       { status: 503, headers: { 'Cache-Control': 'no-store' } },
     )
-  if (!env.IMAGINE_ORIGIN || !env.IMAGINE_PROXY_KEY) return unavailable()
-  const url = new URL(request.url)
+
+  if (!env.IMAGINE_BACKEND || !env.IMAGINE_PROXY_KEY) return unavailable()
+
+  const incoming = new URL(request.url)
+  const target = new URL('http://localhost:17826')
+  target.pathname = incoming.pathname
+  target.search = incoming.search
+
   const headers = new Headers({
     'X-Imagine-Proxy-Key': env.IMAGINE_PROXY_KEY,
     'X-Imagine-Client-IP': request.headers.get('CF-Connecting-IP') || '',
@@ -19,18 +25,11 @@ export async function onRequest({ request, env }: { request: Request; env: Confi
     const value = request.headers.get(name)
     if (value) headers.set(name, value)
   }
+
   try {
-    const origin = new URL(env.IMAGINE_ORIGIN)
-    if (origin.protocol !== 'https:') return unavailable()
-    origin.pathname = url.pathname
-    origin.search = url.search
-    return await fetch(origin, {
-      method: request.method,
-      headers,
-      body: request.body,
-      redirect: 'manual',
-      signal: request.signal,
-    })
+    return await env.IMAGINE_BACKEND.fetch(
+      new Request(target, { method: request.method, headers, body: request.body, redirect: 'manual' }),
+    )
   } catch {
     return unavailable()
   }

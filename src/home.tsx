@@ -299,9 +299,7 @@ export function Home() {
             >
               {notes.slice(0, 2).map((r) => (
                 <button className="plain announcement" key={r.id} onClick={() => edit(r)}>
-                  <h3>
-                    <Pin /> {r.data.title}
-                  </h3>
+                  <h3>{r.data.title}</h3>
                   <p>{r.data.notes}</p>
                 </button>
               ))}

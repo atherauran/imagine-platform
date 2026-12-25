@@ -663,15 +663,6 @@ button.announcement:hover:not(:disabled) {
   padding-top: 6px;
   padding-bottom: 16px;
 }
-.announcement h3 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.announcement svg {
-  color: var(--accent);
-  width: 16px;
-}
 .announcement p,
 .line p {
   font-weight: 440;
@@ -685,6 +676,7 @@ button.announcement:hover:not(:disabled) {
 }
 .announcement p {
   margin-bottom: 0;
+  -webkit-line-clamp: 4;
 }
 .activity {
   display: flex;
@@ -1136,17 +1128,6 @@ details input:not([type='range']) {
   color: var(--danger);
   padding: 10px 20px;
   overflow-wrap: anywhere;
-}
-.toast {
-  position: fixed;
-  bottom: 30px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--ink);
-  color: var(--surface);
-  padding: 10px 22px;
-  z-index: 8;
-  border-radius: 9px;
 }
 dialog.timer[open] {
   height: 100dvh;
@@ -2148,9 +2129,6 @@ textarea:focus-visible {
   }
   details[open] > :not(summary) {
     animation: reveal-in 160ms ease-out both;
-  }
-  .toast {
-    animation: reveal-in 180ms ease-out both;
   }
 }
 @keyframes site-in {

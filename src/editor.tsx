@@ -1,50 +1,13 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { request } from './api'
-import { History, Trash2, Plus } from 'lucide-react'
-import { useApp, useI, isDemo } from './store'
+import { useState, type FormEvent } from 'react'
+import { Trash2, Plus } from 'lucide-react'
+import { useApp, useI } from './store'
 import { Field, Modal, Multi, Pick, DatePicker, Step, Tabs, labels, statusLabels } from './ui'
-import { fresh, normalize, systems, type Edit, type Item, type Models, type Kind } from './model'
+import { fresh, normalize, systems, type Edit, type Models, type Kind } from './model'
 import { PitFields, ScoutFields } from './observations'
 export type Setter<K extends Kind> = (part: Partial<Models[K]>) => void
-function HistoryList({ row }: { row: Item<'note'> }) {
-  const [rows, set] = useState<Item<'note'>[]>([]),
-    { name } = useApp(),
-    { t, date, time } = useI()
-  useEffect(() => {
-    let live = true
-    if (isDemo) set(JSON.parse(localStorage.getItem('history:' + row.id) || '[]'))
-    else
-      void request<Item<'note'>[]>('/history/' + row.id)
-        .then((history) => {
-          if (live) set(history)
-        })
-        .catch(() => {
-          if (live) set([])
-        })
-    return () => {
-      live = false
-    }
-  }, [row.id])
-  return (
-    <details>
-      <summary>
-        <History /> {t('Revision history', '历史版本')}
-      </summary>
-      {rows.map((r) => (
-        <article key={r.version}>
-          <small>
-            {date(r.updated)} {time(r.updated)}　{name(r.editor)}
-          </small>
-          <h3>{r.data.title}</h3>
-          <p>{r.data.notes}</p>
-        </article>
-      ))}
-    </details>
-  )
-}
 export function Editor({ spec }: { spec: Edit & { onSaved?: (id: string) => void } }) {
   const { t, date } = useI(),
-    { list, edit, me, members, save, close, open, author, canEdit, admin, notify } = useApp()
+    { list, edit, me, members, save, close, open, author, canEdit, admin } = useApp()
   const { row, kind } = spec
   const draft =
     'draft:' +
@@ -104,7 +67,6 @@ export function Editor({ spec }: { spec: Edit & { onSaved?: (id: string) => void
         close()
         if (kind === 'session' && !row) open({ kind: 'result', initial: { session: result.id } })
       }
-      notify(deleted ? t('Archived', '已归档') : t('Saved', '已保存'))
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -228,7 +190,6 @@ export function Editor({ spec }: { spec: Edit & { onSaved?: (id: string) => void
                     {t('Pin to Home', '置顶到首页')}
                   </label>
                 )}
-                {spec.row?.kind === 'note' && <HistoryList row={spec.row} />}
               </>
             )}
             {kind === 'log' && (

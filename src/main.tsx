@@ -33,7 +33,7 @@ import { Avatar, PanelClosing } from './ui'
 
 function Shell() {
   const { t } = useI(),
-    { open, me, admin, panels, message, error, sync } = useApp(),
+    { open, me, admin, panels, error, sync } = useApp(),
     { tasks, requests, notes } = useReminders()
   const { pathname } = useLocation(),
     [menu, show] = useState(false)
@@ -223,11 +223,6 @@ function Shell() {
           </PanelClosing.Provider>
         )
       })}
-      {message && (
-        <div role="status" className="toast">
-          {message}
-        </div>
-      )}
     </>
   )
 }
