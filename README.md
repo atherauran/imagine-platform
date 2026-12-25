@@ -21,8 +21,10 @@ npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite. Without Supabase configuration, the app runs as a local demo with sample data saved in your browser.
+Open the URL printed by Vite. `npm run dev` connects to the shared workspace over SSH. Run `npm run dev:demo` for the browser-only demo.
+
+To run your own local database, copy `.env.example` to `.env.local`, run `npm run db:migrate`, and start `npm run api` and `npx vite`.
 
 ## Setup and deployment
 
-The app uses React, TypeScript, Supabase, and Cloudflare Pages. See the [setup guide](docs/operations.md) to connect Supabase, deploy the app, or import scouting data.
+The React frontend is built for Cloudflare Pages. A Node API and PostgreSQL run on the team server.

@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react'
-import { db, useI, useApp, type Connection } from './store'
+import { useEffect, useState, type FormEvent } from 'react'
+import { isDemo, useI, useApp, type Connection } from './store'
+import { authenticate, request } from './api'
 import { Field, Modal, Avatar, Tabs, labels } from './ui'
 import type { Member } from './model'
 import { ShieldCheck, LogOut } from 'lucide-react'
@@ -7,7 +8,13 @@ export function Auth({ c }: { c: Connection }) {
   const { t, lang, setLang } = useI(),
     [signup, mode] = useState(false),
     [error, setError] = useState(''),
-    [busy, setBusy] = useState(false)
+    [busy, setBusy] = useState(false),
+    [hasShownForm, setHasShownForm] = useState(false)
+  const checking = c.user === undefined || (c.user !== null && !c.ready)
+  useEffect(() => {
+    if (c.user === null) setHasShownForm(true)
+  }, [c.user])
+
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const form = new FormData(e.currentTarget),
@@ -18,48 +25,28 @@ export function Auth({ c }: { c: Connection }) {
     setBusy(true)
     setError('')
     try {
-      const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(name.toLowerCase()))
-      const email =
-        Array.from(new Uint8Array(bytes), (n) => n.toString(16).padStart(2, '0'))
-          .join('')
-          .slice(0, 48) + '@members.imagine.invalid'
-      if (signup) {
-        const { data, error } = await db!.auth.signUp({ email, password, options: { data: { name } } })
-        if (error)
-          throw Error(
-            t(
-              'Could not sign up. Try a different name or check the password.',
-              '注册失败，请更换姓名或检查密码。',
-            ) +
-              ' ' +
-              error.message,
-          )
-        if (!data.session)
-          throw Error(t('Disable email confirmation in Supabase.', '请在 Supabase 中关闭邮箱确认。'))
-      } else {
-        const { error } = await db!.auth.signInWithPassword({ email, password })
-        if (error) throw Error(t('Check your name, password and connection.', '请检查姓名、密码和网络。'))
-      }
+      await authenticate(signup ? '/signup' : '/login', { name, password })
     } catch (e) {
       setError((e as Error).message)
     } finally {
       setBusy(false)
     }
   }
+  if (checking && !hasShownForm && !c.error) return null
+
   return (
     <main className="login">
       <section className="card stack">
         <div className="row">
-          <img src="/icon-192.png" width="40" alt="" />
-          <h2>19682 Imagineers</h2>
+          <h2>19682 Workspace</h2>
           <span className="spacer" />
           <button className="link" onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}>
             {t('中文', 'English')}
           </button>
         </div>
-        {c.user === undefined || (c.user && !c.ready) ? (
-          <>{c.error ? <button onClick={c.sync}>{c.error}</button> : t('Loading workspace…', '正在加载…')}</>
-        ) : c.user ? (
+        {checking && c.error ? (
+          <button onClick={c.sync}>{c.error}</button>
+        ) : !checking && c.user ? (
           <>
             <h1>
               {c.me?.status === 'pending'
@@ -67,10 +54,13 @@ export function Auth({ c }: { c: Connection }) {
                 : t('Access disabled', '账号已停用')}
             </h1>
             <p>{c.me?.name}</p>
+            {(error || c.error) && <p className="error">{error || c.error}</p>}
             <button className="primary" onClick={c.sync}>
               {t('Check status', '刷新状态')}
             </button>
-            <button onClick={() => db!.auth.signOut()}>{t('Sign out', '退出登录')}</button>
+            <button onClick={() => void authenticate('/logout').catch((e) => setError(e.message))}>
+              {t('Sign out', '退出登录')}
+            </button>
           </>
         ) : (
           <form className="stack" onSubmit={submit}>
@@ -89,12 +79,13 @@ export function Auth({ c }: { c: Connection }) {
               />
             </Field>
             {error && <p className="error">{error}</p>}
-            <button className="primary" disabled={busy}>
+            <button className="primary" disabled={busy || checking}>
               {signup ? t('Request access', '提交申请') : t('Sign in', '登录')}
             </button>
             <button
               type="button"
               className="link"
+              disabled={busy || checking}
               onClick={() => {
                 mode(!signup)
                 setError('')
@@ -120,24 +111,7 @@ function Password({ member, close }: { member?: Member; close: () => void }) {
     if (password !== fields.get('confirm')) return fail(t('Passwords must match.', '两次输入的密码不一致。'))
     setBusy(true)
     try {
-      if (member) {
-        const token = (await db!.auth.getSession()).data.session?.access_token
-        const r = await fetch('/api/reset', {
-          method: 'POST',
-          headers: { authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ target: member.id, password }),
-        })
-        if (!r.ok)
-          throw Error(
-            t(
-              'Reset failed. Check the password and server configuration.',
-              '重置失败，请检查密码和服务器配置。',
-            ),
-          )
-      } else {
-        const r = await db!.auth.updateUser({ password })
-        if (r.error) throw r.error
-      }
+      await request('/password', 'PUT', { target: member?.id, password })
       close()
       notify(t('Password updated', '密码已更新'))
     } catch (e) {
@@ -171,15 +145,19 @@ export function Members({ inline = false }: { inline?: boolean }) {
     { t } = useI(),
     [err, error] = useState('')
   async function update(m: Member, patch: Partial<Member>) {
-    const result = await db!.from('members').update(patch).eq('id', m.id).select().single()
-    if (result.error) error(result.error.message)
-    else await sync()
+    try {
+      await request('/members/' + m.id, 'PATCH', patch)
+      error('')
+      await sync()
+    } catch (e) {
+      error((e as Error).message)
+    }
   }
   const [target, reset] = useState<Member>()
   if (target) return <Password member={target} close={() => reset(undefined)} />
   const content = (
     <div className={inline ? 'stack member-list' : 'stack body'}>
-      {!db && <p>{t('Demo members are read-only.', '演示成员为只读。')}</p>}
+      {isDemo && <p>{t('Demo members are read-only.', '演示成员为只读。')}</p>}
       {err && <p>{err}</p>}
       {members.map((m) => (
         <div className="between" key={m.id}>
@@ -188,7 +166,7 @@ export function Members({ inline = false }: { inline?: boolean }) {
             {m.name}
             {m.role === 'admin' && <ShieldCheck />}
           </span>
-          {db && m.id !== me.id && (
+          {!isDemo && m.id !== me.id && (
             <div className="row">
               {m.status !== 'active' ? (
                 <button onClick={() => update(m, { status: 'active' })}>
@@ -358,10 +336,10 @@ export function Settings() {
             {error && <p>{error}</p>}
           </details>
         )}
-        {db ? (
+        {!isDemo ? (
           <>
             <button onClick={() => set(true)}>{t('Change password', '修改密码')}</button>
-            <button onClick={() => db!.auth.signOut()}>
+            <button onClick={() => void authenticate('/logout').catch((e) => fail(e.message))}>
               <LogOut />
               {t('Sign out', '退出登录')}
             </button>

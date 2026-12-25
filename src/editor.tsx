@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { request } from './api'
 import { History, Trash2, Plus } from 'lucide-react'
-import { useApp, useI, db } from './store'
+import { useApp, useI, isDemo } from './store'
 import { Field, Modal, Multi, Pick, DatePicker, Step, Tabs, labels, statusLabels } from './ui'
 import { fresh, normalize, systems, type Edit, type Item, type Models, type Kind } from './model'
 import { PitFields, ScoutFields } from './observations'
@@ -10,14 +11,19 @@ function HistoryList({ row }: { row: Item<'note'> }) {
     { name } = useApp(),
     { t, date, time } = useI()
   useEffect(() => {
-    if (!db) set(JSON.parse(localStorage.getItem('history:' + row.id) || '[]'))
+    let live = true
+    if (isDemo) set(JSON.parse(localStorage.getItem('history:' + row.id) || '[]'))
     else
-      void db
-        .from('revisions')
-        .select('*')
-        .eq('record_id', row.id)
-        .order('version', { ascending: false })
-        .then((r) => set(r.data || []))
+      void request<Item<'note'>[]>('/history/' + row.id)
+        .then((history) => {
+          if (live) set(history)
+        })
+        .catch(() => {
+          if (live) set([])
+        })
+    return () => {
+      live = false
+    }
   }, [row.id])
   return (
     <details>
@@ -69,7 +75,7 @@ export function Editor({ spec }: { spec: Edit & { onSaved?: (id: string) => void
     setBusy(true)
     setError('')
     try {
-      const d = { ...data }
+      const d = { ...(deleted && row ? row.data : data) }
       for (const k of ['title', 'goal', 'team', 'code', 'match'])
         if (k in d) {
           d[k] = d[k].trim()
@@ -98,7 +104,7 @@ export function Editor({ spec }: { spec: Edit & { onSaved?: (id: string) => void
         close()
         if (kind === 'session' && !row) open({ kind: 'result', initial: { session: result.id } })
       }
-      notify(t('Saved', '已保存'))
+      notify(deleted ? t('Archived', '已归档') : t('Saved', '已保存'))
     } catch (e) {
       setError((e as Error).message)
     } finally {

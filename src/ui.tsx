@@ -5,6 +5,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type KeyboardEvent,
   type ReactNode,
 } from 'react'
 import {
@@ -23,7 +24,7 @@ import {
   Ban,
 } from 'lucide-react'
 import { useApp, useI } from './store'
-import { dateDelta, type Item, type Status, type Kind } from './model'
+import { dateDelta, today, type Item, type Status, type Kind } from './model'
 export function labels(t: (a: string, b: string) => string): Record<Kind, string> {
   return {
     task: t('Task', '任务'),
@@ -159,6 +160,26 @@ export function Field({ label, children }: { label: ReactNode; children: ReactNo
     </label>
   )
 }
+function usePicker() {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const dismiss = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', dismiss)
+    return () => document.removeEventListener('pointerdown', dismiss)
+  }, [open])
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== 'Escape' || !open) return
+    e.preventDefault()
+    e.stopPropagation()
+    setOpen(false)
+  }
+  return { open, setOpen, ref, onKeyDown }
+}
+
 export function Pick({
   value,
   options,
@@ -174,31 +195,13 @@ export function Pick({
   required?: boolean
   label?: string
 }) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
+  const { open, setOpen, ref, onKeyDown } = usePicker()
   const entries: [string, string][] = [
     ...(placeholder ? [['', placeholder] as [string, string]] : []),
     ...options.map((o): [string, string] => (typeof o === 'string' ? [o, o] : o)),
   ]
-  useEffect(() => {
-    if (!open) return
-    const dismiss = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('pointerdown', dismiss)
-    return () => document.removeEventListener('pointerdown', dismiss)
-  }, [open])
   return (
-    <div
-      className="picker"
-      ref={ref}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape' && open) {
-          e.stopPropagation()
-          setOpen(false)
-        }
-      }}
-    >
+    <div className="picker" ref={ref} onKeyDown={onKeyDown}>
       <button
         type="button"
         className="picker-trigger"
@@ -257,36 +260,46 @@ export function DatePicker({
   label: string
 }) {
   const { lang, t } = useI()
-  const [open, setOpen] = useState(false)
+  const { open, setOpen, ref, onKeyDown } = usePicker()
+  const calendar = useRef<HTMLDivElement>(null)
   const [month, setMonth] = useState(() => {
     const d = value ? new Date(value + 'T12:00:00') : new Date()
     return new Date(d.getFullYear(), d.getMonth(), 1)
   })
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const dismiss = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('pointerdown', dismiss)
-    return () => document.removeEventListener('pointerdown', dismiss)
-  }, [open])
-  const iso = (d: Date) =>
-    [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join(
-      '-',
-    )
   const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
+
+  useLayoutEffect(() => {
+    if (!open) return
+    const anchor = ref.current!
+    const popup = calendar.current!
+    if (!popup.matches(':popover-open')) popup.showPopover()
+
+    function position() {
+      const { left, top, bottom } = anchor.getBoundingClientRect()
+      const { offsetWidth: width, offsetHeight: height } = popup
+      const inset = 8
+      const gap = 5
+      const below = window.innerHeight - bottom - gap - inset
+      const above = top - gap - inset
+      const y = height > below && above > below ? top - gap - height : bottom + gap
+      popup.style.left = Math.max(inset, Math.min(left, window.innerWidth - width - inset)) + 'px'
+      popup.style.top = Math.max(inset, Math.min(y, window.innerHeight - height - inset)) + 'px'
+    }
+
+    position()
+    const observer = new ResizeObserver(position)
+    observer.observe(popup)
+    window.addEventListener('resize', position)
+    window.addEventListener('scroll', position, true)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', position)
+      window.removeEventListener('scroll', position, true)
+    }
+  }, [open, ref])
+
   return (
-    <div
-      className="picker date-picker"
-      ref={ref}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape' && open) {
-          e.stopPropagation()
-          setOpen(false)
-        }
-      }}
-    >
+    <div className="picker date-picker" ref={ref} onKeyDown={onKeyDown}>
       <button
         type="button"
         className="picker-trigger"
@@ -318,7 +331,7 @@ export function DatePicker({
         />
       )}
       {open && (
-        <div className="picker-menu calendar" role="dialog" aria-label={label}>
+        <div ref={calendar} popover="manual" className="picker-menu calendar" role="dialog" aria-label={label}>
           <div className="calendar-head">
             <button
               type="button"
@@ -346,7 +359,7 @@ export function DatePicker({
               <span key={'blank' + i} />
             ))}
             {Array.from({ length: days }, (_, i) => {
-              const v = iso(new Date(month.getFullYear(), month.getMonth(), i + 1))
+              const v = today(new Date(month.getFullYear(), month.getMonth(), i + 1))
               return (
                 <button
                   type="button"
@@ -501,7 +514,7 @@ export function Step({
         <button
           type="button"
           aria-label={label + ' −'}
-          disabled={value <= min}
+          disabled={Number.isNaN(value) || value <= min}
           onClick={() => change(value - 1)}
         >
           <Minus />

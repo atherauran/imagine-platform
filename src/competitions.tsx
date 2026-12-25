@@ -106,62 +106,58 @@ function Browse() {
           </button>
         </div>
       </form>
-      {!ftc.pending &&
+      {search &&
         (events.pending || teams.pending ? (
           <LoadingData />
         ) : (
-          search && (
-            <Card
-              title={t('Search results', '搜索结果')}
-              actions={
-                <button
-                  className="link"
-                  onClick={() => {
-                    set('')
-                    run('')
-                  }}
-                >
-                  {t('Clear', '清空')}
-                </button>
-              }
-            >
-              {type === 'events' && /^[a-z0-9]{2,24}$/i.test(search) && (
-                <Link className="line link" to={eventLink(search.toUpperCase())}>
-                  {t('Open event code', '打开赛事代码')} {search.toUpperCase()}
-                </Link>
-              )}
-              {type === 'teams' && /^\d{1,6}$/.test(search) && (
-                <Link className="line link" to={teamLink(+search)}>
-                  {t('Open team', '打开队伍')} {search}
-                </Link>
-              )}
-              {events.data?.map((e) => (
-                <Link className="line between" to={eventLink(e.code)} key={e.code}>
-                  <div>
-                    {e.name}
-                    <small>
-                      {e.code}　{e.city}　{date(e.start, true)}
-                    </small>
-                  </div>
-                  <ChevronRight />
-                </Link>
-              ))}
-              {teams.data?.map((e) => (
-                <Link className="line between" to={teamLink(e.number)} key={e.number}>
-                  <div>
-                    {e.number}　{e.name}
-                    <small>
-                      {e.city}　{e.country}
-                    </small>
-                  </div>
-                  <ChevronRight />
-                </Link>
-              ))}
-              {(teams.data || events.data)?.length === 0 && (
-                <Empty>{t('No matches found.', '未找到。')}</Empty>
-              )}
-            </Card>
-          )
+          <Card
+            title={t('Search results', '搜索结果')}
+            actions={
+              <button
+                className="link"
+                onClick={() => {
+                  set('')
+                  run('')
+                }}
+              >
+                {t('Clear', '清空')}
+              </button>
+            }
+          >
+            {type === 'events' && /^[a-z0-9]{2,24}$/i.test(search) && (
+              <Link className="line link" to={eventLink(search.toUpperCase())}>
+                {t('Open event code', '打开赛事代码')} {search.toUpperCase()}
+              </Link>
+            )}
+            {type === 'teams' && /^\d{1,6}$/.test(search) && (
+              <Link className="line link" to={teamLink(+search)}>
+                {t('Open team', '打开队伍')} {search}
+              </Link>
+            )}
+            {events.data?.map((e) => (
+              <Link className="line between" to={eventLink(e.code)} key={e.code}>
+                <div>
+                  {e.name}
+                  <small>
+                    {e.code}　{e.city}　{date(e.start, true)}
+                  </small>
+                </div>
+                <ChevronRight />
+              </Link>
+            ))}
+            {teams.data?.map((e) => (
+              <Link className="line between" to={teamLink(e.number)} key={e.number}>
+                <div>
+                  {e.number}　{e.name}
+                  <small>
+                    {e.city}　{e.country}
+                  </small>
+                </div>
+                <ChevronRight />
+              </Link>
+            ))}
+            {(teams.data || events.data)?.length === 0 && <Empty>{t('No matches found.', '未找到。')}</Empty>}
+          </Card>
         ))}
       {ftc.pending ? (
         <LoadingData />
@@ -475,7 +471,7 @@ function Event({ code, filter }: { code: string; filter: string }) {
 export function Competitions() {
   const { t } = useI(),
     [p] = useSearchParams(),
-    code = p.get('event'),
+    code = p.get('event')?.trim().toUpperCase(),
     team = p.get('team')
   return (
     <Page

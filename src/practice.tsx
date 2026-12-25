@@ -9,7 +9,8 @@ export function useResults() {
     setups = list('setup'),
     routines = list('routine')
   const byId = new Map(sessions.map((r) => [r.id, r]))
-  const title = (id: string) => [...setups, ...routines].find((r) => r.id === id)?.data.title || ''
+  const titles = new Map([...routines, ...setups].map((r) => [r.id, r.data.title]))
+  const title = (id: string) => titles.get(id) || ''
   const results = list('result')
     .flatMap((r) => {
       const s = byId.get(r.data.session)
@@ -50,7 +51,8 @@ export function Practice() {
       rows.map(({ r }) => r.data),
       mode,
     )
-  const [tab, view] = useState('sessions')
+  const [selectedTab, view] = useState('sessions')
+  const tab = tele && selectedTab === 'routines' ? 'sessions' : selectedTab
   const groups = [...new Set(rows.map(({ s }) => s.data.setup))]
   const csv = () =>
     download(

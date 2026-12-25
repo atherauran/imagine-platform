@@ -1,9 +1,13 @@
-import { useState, useEffect, type ChangeEvent } from 'react'
+import { useState, type ChangeEvent } from 'react'
 import { Plus, X } from 'lucide-react'
 import { Field, Pick, Multi, Step, Tabs } from './ui'
-import { db, useApp, useI } from './store'
+import { request, workspaceUrl } from './api'
+import { isDemo, useApp, useI } from './store'
 import type { Pit, Scout } from './model'
 import type { Setter } from './editor'
+
+const maxPitPhotoBytes = 512 * 1024
+
 export const roles = [
   ['hive', 'Hive', '蜂巢'],
   ['flowers', 'Flowers', '花朵'],
@@ -136,35 +140,18 @@ export function ScoutFields({ d, set }: { d: Scout; set: Setter<'scout'> }) {
     </>
   )
 }
-const signed = new Map<string, { url: string; expires: number }>()
 function Photo({ path, remove }: { path: string; remove: () => void }) {
-  const { me } = useApp(),
-    key = me.id + ':' + path,
-    entry = signed.get(key)
-  const [url, set] = useState(!db ? path : entry && entry.expires > Date.now() ? entry.url : ''),
-    { t } = useI()
-  useEffect(() => {
-    if (db && !url)
-      void db.storage
-        .from('pit-photos')
-        .createSignedUrl(path, 3600)
-        .then((r) => {
-          if (r.data) {
-            signed.set(key, { url: r.data.signedUrl, expires: Date.now() + 3300000 })
-            set(r.data.signedUrl)
-          } else set('failed')
-        })
-  }, [path, key, url])
+  const [failed, setFailed] = useState(false)
+  const url = isDemo ? path : workspaceUrl('/photos/' + path)
+  const { t } = useI()
   return (
     <div className="photo">
-      {url === 'failed' ? (
+      {failed ? (
         t('Photo unavailable', '照片不可用')
-      ) : url ? (
-        <a href={url} target="_blank" rel="noreferrer">
-          <img loading="lazy" src={url} alt={t('Robot', '机器人')} />
-        </a>
       ) : (
-        t('Loading photo…', '加载照片…')
+        <a href={url} target="_blank" rel="noreferrer">
+          <img loading="lazy" src={url} onError={() => setFailed(true)} alt={t('Robot', '机器人')} />
+        </a>
       )}
       <button type="button" className="icon" onClick={remove} aria-label={t('Remove', '移除')}>
         <X />
@@ -183,8 +170,7 @@ export function PitFields({
   busy: (b: boolean) => void
   error: (s: string) => void
 }) {
-  const { t } = useI(),
-    { me } = useApp()
+  const { t } = useI()
   const opts = (o: string[][]) => o.map(([k, a, b]) => [k, t(a, b)] as [string, string])
   const pick = (k: 'role' | 'drive' | 'hive' | 'flower' | 'sort', l: string, o: string[][]) => (
     <Field label={l}>
@@ -211,27 +197,26 @@ export function PitFields({
         canvas.height = bitmap.height * scale
         canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
         bitmap.close()
-        if (!db) photos.push(canvas.toDataURL('image/jpeg', 0.8))
+        if (isDemo) photos.push(canvas.toDataURL('image/jpeg', 0.8))
         else {
           const encode = (quality: number) =>
             new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
           let blob = await encode(0.8)
           for (const quality of [0.66, 0.5, 0.35])
-            if (blob && blob.size > 256 * 1024) blob = await encode(quality)
-          if (blob && blob.size > 256 * 1024) {
+            if (blob && blob.size > maxPitPhotoBytes) blob = await encode(quality)
+          if (blob && blob.size > maxPitPhotoBytes) {
             const small = document.createElement('canvas')
             small.width = canvas.width * 0.65
             small.height = canvas.height * 0.65
             small.getContext('2d')!.drawImage(canvas, 0, 0, small.width, small.height)
             blob = await new Promise<Blob | null>((resolve) => small.toBlob(resolve, 'image/jpeg', 0.58))
           }
-          if (blob && blob.size > 256 * 1024)
+          if (blob && blob.size > maxPitPhotoBytes)
             throw Error(t('Please choose a smaller image.', '请选择较小的图片。'))
           if (!blob) throw Error(t('Invalid image', '图片无效'))
-          const path = me.id + '/' + crypto.randomUUID() + '.jpg'
-          const r = await db.storage.from('pit-photos').upload(path, blob)
-          if (r.error) throw r.error
-          photos.push(path)
+          const id = crypto.randomUUID()
+          await request('/photos/' + id, 'PUT', blob)
+          photos.push(id)
         }
       }
       set({ photos })

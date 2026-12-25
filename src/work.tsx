@@ -146,7 +146,7 @@ export function Tasks() {
   const { list, me, open, edit, author, members } = useApp(),
     { t, date } = useI()
   const [params, setParams] = useSearchParams(),
-    tab = params.get('view') || 'tasks'
+    tab = params.get('view') === 'notes' ? 'notes' : 'tasks'
   const [q, query] = useState(''),
     [status, filter] = useState('open'),
     [person, select] = useState('')

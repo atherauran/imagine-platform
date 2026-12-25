@@ -1,40 +1,29 @@
-import { defineConfig, loadEnv, type ViteDevServer } from 'vite'
+import { defineConfig, type ViteDevServer } from 'vite'
 import react from '@vitejs/plugin-react'
 import { onRequestGet } from './functions/api/ftc.ts'
-import { onRequestPost } from './functions/api/reset.ts'
-export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), '') as Parameters<typeof onRequestPost>[0]['env']
-  const api = (server: Pick<ViteDevServer, 'middlewares'>) => {
-    server.middlewares.use(async (req, res, next) => {
-      if (!req.url?.startsWith('/api/')) return next()
-      try {
-        const url = new URL(req.url, 'http://localhost')
-        const chunks = []
-        for await (const chunk of req) chunks.push(chunk)
-        const request = new Request(url, {
-          method: req.method,
-          headers: { authorization: req.headers.authorization || '' },
-          body: chunks.length ? Buffer.concat(chunks) : undefined,
-        })
-        const result =
-          url.pathname === '/api/ftc'
-            ? await onRequestGet({ request })
-            : url.pathname === '/api/reset' && req.method === 'POST'
-              ? await onRequestPost({ request, env })
-              : new Response(null, { status: 404 })
-        res.writeHead(result.status, Object.fromEntries(result.headers))
-        res.end(Buffer.from(await result.arrayBuffer()))
-      } catch (e) {
-        next(e)
-      }
-    })
-  }
-  return {
-    build: {
-      rolldownOptions: {
-        output: { codeSplitting: { groups: [{ name: 'supabase', test: /node_modules\/@supabase\// }] } },
-      },
-    },
-    plugins: [react(), { name: 'local-api', configureServer: api, configurePreviewServer: api }],
-  }
+
+const proxyKey = process.env.IMAGINE_DEV_PROXY_KEY
+const proxy = {
+  '/api/workspace': {
+    target: proxyKey ? 'http://127.0.0.1:17827' : 'http://127.0.0.1:17826',
+    headers: proxyKey ? { 'X-Imagine-Proxy-Key': proxyKey, 'X-Imagine-Client-IP': 'local-dev' } : undefined,
+  },
+}
+const api = (server: Pick<ViteDevServer, 'middlewares'>) => {
+  server.middlewares.use(async (req, res, next) => {
+    const url = new URL(req.url || '/', 'http://localhost')
+    if (url.pathname !== '/api/ftc' || req.method !== 'GET') return next()
+    try {
+      const result = await onRequestGet({ request: new Request(url) })
+      res.writeHead(result.status, Object.fromEntries(result.headers))
+      res.end(Buffer.from(await result.arrayBuffer()))
+    } catch (error) {
+      next(error)
+    }
+  })
+}
+
+export default defineConfig({
+  server: { proxy },
+  plugins: [react(), { name: 'local-ftcscout', configureServer: api, configurePreviewServer: api }],
 })

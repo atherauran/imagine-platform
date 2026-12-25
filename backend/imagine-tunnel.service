@@ -1,0 +1,12 @@
+[Unit]
+Description=Imagine Platform Cloudflare Tunnel
+Wants=imagine-api.service
+After=imagine-api.service
+
+[Service]
+ExecStart=%h/imagine-platform/runtime/cloudflared tunnel run --token-file %h/imagine-platform/tunnel.token
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -59,8 +59,6 @@ export type Item<K extends Kind = Kind> = K extends Kind
       kind: K
       id: string
       author: string | null
-      changed_at?: string
-      legacy_name?: string
       version: number
       created: string
       updated: string
@@ -159,9 +157,11 @@ export const factors = Object.keys(weights) as Factor[]
 export function rank(entries: Item<'scout'>[], w = weights) {
   const latest = new Map<string, Item<'scout'>>()
   for (const e of entries) {
-    const d = e.data,
-      key = [d.event, normalize(d.match), d.team].join(':')
-    if (!/^P\d+$/i.test(d.match) && (latest.get(key)?.updated ?? '') < e.updated) latest.set(key, e)
+    const { event, match, team } = e.data
+    const id = normalize(match)
+    if (/^P\d+$/.test(id)) continue
+    const key = [event, id, team].join(':')
+    if ((latest.get(key)?.updated ?? '') < e.updated) latest.set(key, e)
   }
   const byTeam = Object.groupBy(
     [...latest.values()].map((e) => e.data),

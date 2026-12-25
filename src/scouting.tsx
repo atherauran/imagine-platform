@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Check, Download, Plus, RotateCcw } from 'lucide-react'
 import { useApp, useI, persistent } from './store'
@@ -17,9 +17,17 @@ export function Scouting() {
     [params.get('event'), last].find((v) => events.some((e) => e.data.code === v)) ||
     events[0]?.data.code ||
     ''
-  const tab = params.get('view') || 'matches'
-  const [q, query] = useState(params.get('team') || ''),
+  const tabs: [string, string][] = [
+    ['matches', t('Matches', '比赛')],
+    ['pits', t('Pit profiles', '维修区档案')],
+    ['rank', t('Partner selection', '伙伴选择')],
+    ['strategy', t('Strategy', '策略沙盘')],
+  ]
+  const tab = tabs.find(([id]) => id === params.get('view'))?.[0] ?? 'matches'
+  const teamParam = params.get('team') || ''
+  const [q, query] = useState(teamParam),
     [rev, refresh] = useState(0)
+  useEffect(() => query(teamParam), [teamParam])
   const path = eventPath(code)
   const feed = useFtc<EventData>(tab === 'matches' || tab === 'pits' ? path : '', '', rev)
   const scouts = list('scout').filter((r) => r.data.event === code),
@@ -32,21 +40,21 @@ export function Scouting() {
       ...pits.map((p) => p.data.team),
     ]),
   ].sort((a, b) => +a - +b)
-  const filter = (s: string) => s.toLowerCase().includes(q.trim().toLowerCase())
+  const term = q.trim().toLowerCase()
+  const filter = (s: string) => s.toLowerCase().includes(term)
   const shown = scouts.filter((r) => filter([r.data.team, r.data.match, author(r), r.data.notes].join(' ')))
+  const shownPits = pits.filter((r) => filter(r.data.team))
   const [missing, only] = useState(false)
   function csv() {
     if (tab === 'pits')
       download(
         'pits',
-        pits
-          .filter((r) => filter(r.data.team))
-          .map((r) => ({
-            ...r.data,
-            photos: r.data.photos.filter((p) => !p.startsWith('data:')),
-            author: author(r),
-            updated: r.updated,
-          })),
+        shownPits.map((r) => ({
+          ...r.data,
+          photos: r.data.photos.filter((p) => !p.startsWith('data:')),
+          author: author(r),
+          updated: r.updated,
+        })),
       )
     else
       download(
@@ -83,12 +91,7 @@ export function Scouting() {
           set({ view, event: code })
           query('')
         }}
-        items={[
-          ['matches', t('Matches', '比赛')],
-          ['pits', t('Pit profiles', '维修区档案')],
-          ['rank', t('Partner selection', '伙伴选择')],
-          ['strategy', t('Strategy', '策略沙盘')],
-        ]}
+        items={tabs}
       />
       <TabContent active={tab}>
         {tab === 'strategy' ? (
@@ -105,7 +108,7 @@ export function Scouting() {
           <>
             <div className="tools">
               <Filter hint={t('Search team or match…', '搜索队号或场次…')} change={query} value={q} />
-              <button disabled={tab === 'pits' ? !pits.length : !shown.length} onClick={csv}>
+              <button disabled={!(tab === 'pits' ? shownPits : shown).length} onClick={csv}>
                 <Download />
                 CSV
               </button>
@@ -269,8 +272,10 @@ function Ranking({ rows }: { rows: Item<'scout'>[] }) {
   const [w, change] = persistent('weights:' + me.id, weights),
     teams = rank(rows, w),
     options = teams.map((t) => t.team)
-  const [target, select] = useState(options.includes('19682') ? '19682' : options[0]),
-    [other, compare] = useState('')
+  const [selected, select] = useState(''),
+    [comparison, compare] = useState('')
+  const target = [selected, '19682'].find((team) => options.includes(team)) ?? options[0] ?? ''
+  const other = comparison !== target && options.includes(comparison) ? comparison : ''
   const suggestions = partners(teams, target)
   const labels: Record<Factor, string> = {
     hive: t('TeleOp hive', '手动蜂房'),
@@ -391,7 +396,7 @@ function Ranking({ rows }: { rows: Item<'scout'>[] }) {
               {!suggestions.picks.length && t('No stronger team observed', '暂无更强队伍')}
             </div>
           )}
-          {other && other !== target && (
+          {other && (
             <div className="scroll">
               <table>
                 <thead>

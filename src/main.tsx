@@ -46,6 +46,12 @@ function Shell() {
     { path: '/competitions', icon: Trophy, label: t('Competitions', '赛事'), view: Competitions },
   ]
   const page = nav.find((n) => n.path === pathname)
+  const links = nav.map(({ path, icon: Icon, label }) => (
+    <NavLink key={path} to={path} onClick={() => show(false)}>
+      <Icon />
+      {label}
+    </NavLink>
+  ))
   useEffect(() => {
     document.title = (page?.label || 'Imagine') + ' | Imagine Platform'
     window.scrollTo(0, 0)
@@ -76,18 +82,15 @@ function Shell() {
           <div>
             Imagine Platform<small>19682 Imagineers</small>
           </div>
-          <button className="icon mobile" onClick={() => show(false)}>
+          <button
+            className="icon mobile"
+            aria-label={t('Close menu', '关闭菜单')}
+            onClick={() => show(false)}
+          >
             <X />
           </button>
         </div>
-        <nav>
-          {nav.map(({ path, icon: Icon, label }) => (
-            <NavLink key={path} to={path} onClick={() => show(false)}>
-              <Icon />
-              {label}
-            </NavLink>
-          ))}
-        </nav>
+        <nav>{links}</nav>
         <div className="spacer" />
         {isDemo && <div className="demo">{t('Local demo', '本地演示')}</div>}
         {admin && (
@@ -132,14 +135,7 @@ function Shell() {
             <Link className="team" to="/">
               Imagine Platform
             </Link>
-            <nav>
-              {nav.map(({ path, icon: Icon, label }) => (
-                <NavLink key={path} to={path}>
-                  <Icon />
-                  {label}
-                </NavLink>
-              ))}
-            </nav>
+            <nav>{links}</nav>
             <button
               className="icon mobile"
               aria-label={t('Menu', '菜单')}
@@ -149,9 +145,7 @@ function Shell() {
               <Menu />
             </button>
             <strong>{page?.label}</strong>
-            <strong className="mobileBrand">
-              Imagine Platform
-            </strong>
+            <strong className="mobileBrand">Imagine Platform</strong>
             <div className="spacer" />
             {isDemo && <span className="previewBadge">{t('Demo', '演示')}</span>}
             <button
@@ -239,7 +233,7 @@ function Shell() {
 }
 function App() {
   const c = useConnection()
-  if (missingConfig) return <div className="login">Configure Supabase before publishing.</div>
+  if (missingConfig) return <div className="login">Workspace configuration is missing.</div>
   if (!c.ready || !c.me || c.me.status !== 'active') return <Auth c={c} />
   return (
     <Workspace connection={c} key={c.me.id}>
