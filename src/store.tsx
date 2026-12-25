@@ -88,32 +88,48 @@ export function useConnection() {
   const current = useRef(user)
   current.current = user
   const { t } = useI()
-  const refreshSession = useCallback(async () => {
-    const run = ++sessionGeneration.current
-    try {
-      const { id } = await request<{ id: string | null }>('/session')
-      if (run !== sessionGeneration.current) return
-      const previous = current.current
-      if (previous && previous !== id) {
+  const applySession = useCallback((id: string | null) => {
+    const previous = current.current
+    if (previous !== id) {
+      if (previous) {
         void cache(cacheKey(previous))
         for (const key of Object.keys(sessionStorage))
           if (key.startsWith('draft:' + previous + ':')) sessionStorage.removeItem(key)
       }
+      current.current = id
+      generation.current++
+      snapshot.current = null
+      setRecords([])
+      setReady(false)
+      setMembers([])
       setUser(id)
-      setError('')
+    }
+    setError('')
+  }, [])
+  const refreshSession = useCallback(async () => {
+    const run = ++sessionGeneration.current
+    try {
+      const { id } = await request<{ id: string | null }>('/session')
+      if (run === sessionGeneration.current) applySession(id)
     } catch {
       if (run === sessionGeneration.current) setError(t('Could not connect. Retry', '无法连接，重试'))
     }
-  }, [t])
+  }, [t, applySession])
   useEffect(() => {
     if (isDemo) return
     void refreshSession()
-    const stop = watchSession(() => void refreshSession())
+    const stop = watchSession((id) => {
+      if (id === undefined) void refreshSession()
+      else {
+        sessionGeneration.current++
+        applySession(id)
+      }
+    })
     return () => {
       stop()
       sessionGeneration.current++
     }
-  }, [refreshSession])
+  }, [refreshSession, applySession])
   const sync = useCallback(async () => {
     if (isDemo) return
     if (!user) return refreshSession()
@@ -168,11 +184,7 @@ export function useConnection() {
       window.addEventListener('storage', refresh)
       return () => window.removeEventListener('storage', refresh)
     }
-    snapshot.current = null
-    setRecords([])
-    setReady(false)
-    setMembers([])
-  }, [user])
+  }, [])
   useEffect(() => {
     if (isDemo || !user) return
     void sync()

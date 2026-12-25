@@ -2,12 +2,12 @@ const prefix = '/api/workspace'
 export const workspaceEnabled = import.meta.env.VITE_WORKSPACE === '1'
 export const workspaceUrl = (path: string) => prefix + path
 
-const listeners = new Set<() => void>()
+const listeners = new Set<(id?: string | null) => void>()
 const tabs = workspaceEnabled ? new BroadcastChannel('imagine-session') : null
-const notify = () => listeners.forEach((listener) => listener())
-if (tabs) tabs.onmessage = notify
+const notify = (id?: string | null) => listeners.forEach((listener) => listener(id))
+if (tabs) tabs.onmessage = () => notify()
 
-export function watchSession(listener: () => void) {
+export function watchSession(listener: (id?: string | null) => void) {
   listeners.add(listener)
   return () => {
     listeners.delete(listener)
@@ -43,7 +43,7 @@ export async function request<T = void>(path: string, method = 'GET', data?: unk
 }
 
 export async function authenticate(path: '/signup' | '/login' | '/logout', data?: unknown) {
-  await request(path, 'POST', data)
-  notify()
+  const result = await request<{ id: string } | undefined>(path, 'POST', data)
+  notify(path === '/logout' ? null : result?.id)
   tabs?.postMessage('session')
 }

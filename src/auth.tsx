@@ -1,22 +1,40 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { isDemo, useI, useApp, type Connection } from './store'
 import { authenticate, request } from './api'
 import { Field, Modal, Avatar, Tabs, labels } from './ui'
 import type { Member } from './model'
 import { ShieldCheck, LogOut } from 'lucide-react'
-export function Auth({ c }: { c: Connection }) {
+export function Auth({ c, onCard }: { c: Connection; onCard: (rect: DOMRect) => void }) {
   const { t, lang, setLang } = useI(),
     [signup, mode] = useState(false),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
     [hasShownForm, setHasShownForm] = useState(false)
+  const card = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const element = card.current
+    if (!element) return
+    const measure = () => onCard(element.getBoundingClientRect())
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    window.addEventListener('resize', measure)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  })
   const checking = c.user === undefined || (c.user !== null && !c.ready)
   useEffect(() => {
-    if (c.user === null) setHasShownForm(true)
+    if (c.user === null) {
+      setHasShownForm(true)
+      setBusy(false)
+    }
   }, [c.user])
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (busy || checking) return
     const form = new FormData(e.currentTarget),
       name = String(form.get('name')).trim().normalize('NFKC'),
       password = String(form.get('password'))
@@ -28,7 +46,6 @@ export function Auth({ c }: { c: Connection }) {
       await authenticate(signup ? '/signup' : '/login', { name, password })
     } catch (e) {
       setError((e as Error).message)
-    } finally {
       setBusy(false)
     }
   }
@@ -36,7 +53,7 @@ export function Auth({ c }: { c: Connection }) {
 
   return (
     <main className="login">
-      <section className="card stack">
+      <section className="card stack" ref={card}>
         <div className="row">
           <h2>19682 Workspace</h2>
           <span className="spacer" />
