@@ -2,7 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Check, Download, Plus, RotateCcw } from 'lucide-react'
 import { useApp, useI, persistent } from './store'
-import { download, rank, partners, weights, factors, type Factor, type Item } from './model'
+import {
+  download,
+  rank,
+  partners,
+  weights,
+  factors,
+  recentScoutedMatches,
+  type Factor,
+  type Item,
+} from './model'
 import { Page, Card, Pick, Filter, Tabs, TabContent, Empty } from './ui'
 import { eventPath, matchId, useFtc, type EventData } from './ftc'
 import { Feed, eventLink, LoadingData } from './competitions'
@@ -47,6 +56,7 @@ export function Scouting() {
   const term = q.trim().toLowerCase()
   const filter = (s: string) => s.toLowerCase().includes(term)
   const shown = scouts.filter((r) => filter([r.data.team, r.data.match, author(r), r.data.notes].join(' ')))
+  const visible = term ? shown : recentScoutedMatches(shown)
   const shownPits = pits.filter((r) => filter(r.data.team))
   const [missing, only] = useState(false)
   function csv() {
@@ -164,8 +174,8 @@ export function Scouting() {
               </Card>
             ) : (
               <>
-                <Card title={t('Observations', '比赛记录') + ' (' + shown.length + ')'}>
-                  {!!shown.length ? (
+                <Card title={t('Observations', '比赛记录') + ' (' + visible.length + ')'}>
+                  {!!visible.length ? (
                     <div className="scroll observations">
                       <table>
                         <thead>
@@ -179,7 +189,7 @@ export function Scouting() {
                           </tr>
                         </thead>
                         <tbody>
-                          {shown.map((r) => (
+                          {visible.map((r) => (
                             <tr key={r.id} onClick={() => edit(r)}>
                               <td>
                                 <button className="plain">{r.data.match}</button>
@@ -196,6 +206,11 @@ export function Scouting() {
                     </div>
                   ) : (
                     <Empty>{t('No observations found.', '暂无比赛记录。')}</Empty>
+                  )}
+                  {visible.length < shown.length && (
+                    <small className="line">
+                      {t('Latest 6 matches · Search for older records', '最近 6 场比赛 · 搜索更早记录')}
+                    </small>
                   )}
                 </Card>
                 <Card
@@ -290,7 +305,6 @@ function Ranking({ rows }: { rows: Item<'scout'>[] }) {
     movement: t('Leave + park', '远离与停泊'),
     reliability: t('Reliability', '可靠性'),
     consistency: t('Consistency', '稳定性'),
-    tips: t('Alliance tips', '联盟翻转'),
   }
   if (!teams.length)
     return (

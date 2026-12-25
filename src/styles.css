@@ -902,9 +902,6 @@ button.announcement:hover:not(:disabled) {
   max-width: 100%;
   overflow: auto;
 }
-.observations {
-  max-height: 362px;
-}
 table {
   width: 100%;
   border-collapse: collapse;

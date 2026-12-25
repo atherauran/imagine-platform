@@ -76,7 +76,16 @@ export const plusDays = (n: number) => today(new Date(Date.now() + n * 86400000)
 export const dateDelta = (date: string) => Math.round((Date.parse(date) - Date.parse(today())) / 86400000)
 export const sortDue = (a: Item<'task'>, b: Item<'task'>) =>
   (a.data.due || '9999').localeCompare(b.data.due || '9999')
-export const systems = ['Drivetrain', 'Intake', 'Turret', 'Shooter', 'Electronics', 'Programming', 'CAD', 'Other']
+export const systems = [
+  'Drivetrain',
+  'Intake',
+  'Turret',
+  'Shooter',
+  'Electronics',
+  'Programming',
+  'CAD',
+  'Other',
+]
 export function fresh<K extends Kind>(kind: K): Models[K] {
   const defaults: Models = {
     task: { title: '', people: [], due: '', status: 'todo', notes: '' },
@@ -143,6 +152,18 @@ export const normalize = (match: string) =>
     .toUpperCase()
     .replace(/^0*(\d+)$/, 'Q$1')
     .replace(/^([QP])0*(\d+)$/, '$1$2')
+export function recentScoutedMatches(rows: Item<'scout'>[], limit = 6) {
+  const groups = new Map<string, Item<'scout'>[]>()
+  for (const row of [...rows].sort(
+    (a, b) => b.created.localeCompare(a.created) || b.updated.localeCompare(a.updated),
+  )) {
+    const key = row.data.event + ':' + normalize(row.data.match)
+    const group = groups.get(key)
+    if (group) group.push(row)
+    else groups.set(key, [row])
+  }
+  return [...groups.values()].slice(0, limit).flat()
+}
 export const weights = {
   hive: 45,
   auto: 20,
@@ -150,7 +171,6 @@ export const weights = {
   movement: 10,
   consistency: 10,
   reliability: 0,
-  tips: 0,
 }
 export type Factor = keyof typeof weights
 export const factors = Object.keys(weights) as Factor[]
@@ -170,7 +190,6 @@ export function rank(entries: Item<'scout'>[], w = weights) {
   const teams = Object.entries(byTeam).map(([team, rows]) => {
     const list = rows!,
       values = list.map((r) => r.auto + r.pollen + r.nectar + r.flowerPollen + r.flowerNectar)
-    const tips = list.flatMap((r) => (r.tips == null ? [] : [r.tips]))
     const failures = list.filter((r) =>
       [...r.autoTags, ...r.teleTags].some((t) => ['disconnected', 'mechanical-failure'].includes(t)),
     ).length
@@ -185,7 +204,6 @@ export function rank(entries: Item<'scout'>[], w = weights) {
         movement: mean(list.map((r) => 3 * +r.leave + 5 * +r.autoPark + 5 * Number(!!r.park))),
         consistency: -spread(values),
         reliability: 1 - failures / list.length,
-        tips: tips.length ? mean(tips) : NaN,
       },
     }
   })
