@@ -112,23 +112,25 @@ export function Scouting() {
           <>
             <div className="tools">
               <Filter hint={t('Search team or match…', '搜索队号或场次…')} change={query} value={q} />
-              <button disabled={!(tab === 'pits' ? shownPits : shown).length} onClick={csv}>
-                <Download />
-                CSV
-              </button>
-              <button
-                className="primary"
-                onClick={() =>
-                  open(
-                    tab === 'pits'
-                      ? { kind: 'pit', initial: { event: code } }
-                      : { kind: 'scout', initial: { event: code } },
-                  )
-                }
-              >
-                <Plus />
-                {tab === 'pits' ? t('New profile', '新建档案') : t('Scout match', '记录比赛')}
-              </button>
+              <div className="row">
+                <button disabled={!(tab === 'pits' ? shownPits : shown).length} onClick={csv}>
+                  <Download />
+                  CSV
+                </button>
+                <button
+                  className="primary"
+                  onClick={() =>
+                    open(
+                      tab === 'pits'
+                        ? { kind: 'pit', initial: { event: code } }
+                        : { kind: 'scout', initial: { event: code } },
+                    )
+                  }
+                >
+                  <Plus />
+                  {tab === 'pits' ? t('New profile', '新建档案') : t('Scout match', '记录比赛')}
+                </button>
+              </div>
             </div>
             {feed.pending ? (
               <LoadingData />

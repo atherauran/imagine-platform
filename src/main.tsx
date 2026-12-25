@@ -27,16 +27,15 @@ import { Practice, Clock } from './practice'
 import { Scouting } from './scouting'
 import { Competitions } from './competitions'
 import { Editor } from './editor'
-import { Avatar, PanelClosing } from './ui'
+import { Avatar, PanelClosing, useTabIndicator } from './ui'
 import { CommandPalette } from './commands'
 
 function Shell() {
   const { t } = useI(),
-    { open, me, admin, panels, error, sync } = useApp(),
+    { open, close, me, admin, panels, error, sync } = useApp(),
     { tasks, requests, notes } = useReminders()
   const { pathname } = useLocation(),
-    [menu, show] = useState(false),
-    [palette, showPalette] = useState(false)
+    [menu, show] = useState(false)
   const paletteLabel = t('Command palette', '命令面板')
   const appleKeyboard = /Mac|iPhone|iPad/.test(navigator.platform)
   const shortcut = appleKeyboard ? '⌘ K' : 'Ctrl K'
@@ -48,6 +47,7 @@ function Shell() {
     { path: '/scouting', icon: ScanLine, label: t('Scouting', '侦察'), view: Scouting },
     { path: '/competitions', icon: Trophy, label: t('Competitions', '赛事'), view: Competitions },
   ]
+  const { ref: topNav, marker } = useTabIndicator<HTMLElement>(pathname, nav.length)
   const page = nav.find((n) => n.path === pathname)
   const links = nav.map(({ path, icon: Icon, label }) => (
     <NavLink key={path} to={path} onClick={() => show(false)}>
@@ -71,15 +71,19 @@ function Shell() {
         e.key.toLowerCase() === 'k'
       ) {
         e.preventDefault()
-        if (!e.repeat && !panels.length) {
+        if (e.repeat) return
+        const topPanel = panels.at(-1)
+        if (!topPanel) {
           show(false)
-          showPalette((visible) => !visible)
+          open({ kind: 'commands' })
+        } else if (topPanel.kind === 'commands' && !topPanel.closing) {
+          close()
         }
       }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [panels.length])
+  }, [close, open, panels])
   return (
     <>
       <button
@@ -90,7 +94,6 @@ function Shell() {
       />
       <aside className={menu ? 'visible' : ''} inert={!menu}>
         <div className="brand">
-          <img src="/icon-192.png" width="39" height="39" alt="" />
           <div>
             Imagine Platform<small>19682 Imagineers</small>
           </div>
@@ -128,7 +131,10 @@ function Shell() {
             <Link className="team" to="/">
               Imagine Platform
             </Link>
-            <nav>{links}</nav>
+            <nav ref={topNav}>
+              {marker}
+              {links}
+            </nav>
             <button
               className="icon mobile"
               aria-label={t('Menu', '菜单')}
@@ -146,7 +152,7 @@ function Shell() {
               aria-label={paletteLabel}
               aria-haspopup="dialog"
               aria-keyshortcuts={appleKeyboard ? 'Meta+K' : 'Control+K'}
-              onClick={() => showPalette(true)}
+              onClick={() => open({ kind: 'commands' })}
               title={paletteLabel + ' (' + shortcut + ')'}
             >
               <Keyboard aria-hidden="true" />
@@ -191,10 +197,12 @@ function Shell() {
           </Routes>
         </div>
       </main>
-      {palette && <CommandPalette pages={nav} dismiss={() => showPalette(false)} />}
       {panels.map((p) => {
         let content
         switch (p.kind) {
+          case 'commands':
+            content = <CommandPalette pages={nav} />
+            break
           case 'timer':
             content = <Clock />
             break

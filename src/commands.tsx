@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useContext, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useMatch, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowUpRight,
@@ -16,7 +16,7 @@ import { scoutUrls } from './ftc'
 import { useActions, useDescription } from './home'
 import { useScoutingEvent } from './scouting'
 import { useApp, useI } from './store'
-import { Empty, labels } from './ui'
+import { Empty, labels, PanelClosing } from './ui'
 
 type Command = {
   id: string
@@ -27,15 +27,10 @@ type Command = {
   detail?: string
 }
 
-export function CommandPalette({
-  pages,
-  dismiss,
-}: {
-  pages: { path: string; label: string; icon: LucideIcon }[]
-  dismiss: () => void
-}) {
+export function CommandPalette({ pages }: { pages: { path: string; label: string; icon: LucideIcon }[] }) {
   const { t } = useI()
-  const { all, admin, author, edit, open } = useApp()
+  const { all, admin, author, edit, open, close } = useApp()
+  const closing = useContext(PanelClosing)
   const navigate = useNavigate()
   const scoutingPage = useMatch('/scouting')
   const competitionsPage = useMatch('/competitions')
@@ -57,6 +52,7 @@ export function CommandPalette({
   const input = useRef<HTMLInputElement>(null)
   const [query, search] = useState('')
   const [selection, select] = useState<string>()
+  const [keyboardNavigation, setKeyboardNavigation] = useState(false)
   const listId = useId()
   const optionId = (id: string) => listId + '-' + encodeURIComponent(id)
   const term = query.trim().toLowerCase()
@@ -166,8 +162,14 @@ export function CommandPalette({
     if (activeId) document.getElementById(activeId)?.scrollIntoView({ block: 'nearest' })
   }, [activeId, query])
 
+  function dismiss() {
+    if (!closing) close()
+  }
+
   function run(command: Command) {
-    dismiss()
+    if (closing) return
+    dialog.current?.close()
+    close(true)
     command.action()
   }
 
@@ -179,6 +181,7 @@ export function CommandPalette({
     }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
+      setKeyboardNavigation(true)
       const step = event.key === 'ArrowDown' ? 1 : -1
       const index = entries.indexOf(active)
       select(entries[(index + step + entries.length) % entries.length].id)
@@ -189,7 +192,8 @@ export function CommandPalette({
   return (
     <dialog
       ref={dialog}
-      className="command-palette"
+      className={closing ? 'command-palette is-closing' : 'command-palette'}
+      inert={closing}
       aria-label={t('Command palette', '命令面板')}
       onCancel={(event) => {
         event.preventDefault()
@@ -222,7 +226,14 @@ export function CommandPalette({
           <X />
         </button>
       </div>
-      <div id={listId} className="command-results" role="listbox" aria-label={t('Results', '结果')}>
+      <div
+        id={listId}
+        className="command-results"
+        role="listbox"
+        aria-label={t('Results', '结果')}
+        data-keyboard={keyboardNavigation || undefined}
+        onPointerMove={() => setKeyboardNavigation(false)}
+      >
         {groups
           .filter((group) => group.entries.length)
           .map(({ label, entries }) => (

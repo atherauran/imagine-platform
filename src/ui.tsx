@@ -111,7 +111,7 @@ export function Modal({
     setLocalClosing(true)
     timer.current = setTimeout(onClose, 150)
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current!
     el.showModal()
     return () => el.close()
@@ -425,6 +425,34 @@ export function Multi({
     </div>
   )
 }
+export function useTabIndicator<T extends HTMLElement>(active: string, itemCount: number) {
+  const ref = useRef<T>(null)
+  const [indicator, setIndicator] = useState({ left: 0, width: 0 })
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setReady(true))
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  useLayoutEffect(() => {
+    const container = ref.current!
+    const update = () => {
+      const selected = container.querySelector<HTMLElement>('[aria-pressed="true"], [aria-current="page"]')
+      if (selected) setIndicator({ left: selected.offsetLeft, width: selected.offsetWidth })
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(container)
+    container.querySelectorAll('button, a').forEach((item) => observer.observe(item))
+    return () => observer.disconnect()
+  }, [active, itemCount])
+  return {
+    ref,
+    marker: (
+      <span className="tab-indicator" data-ready={ready || undefined} aria-hidden="true" style={indicator} />
+    ),
+  }
+}
+
 export function Tabs<T extends string>({
   items,
   active,
@@ -436,33 +464,10 @@ export function Tabs<T extends string>({
   change: (s: T) => void
   small?: boolean
 }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const [indicator, setIndicator] = useState({ left: 0, width: 0 })
-  const [ready, setReady] = useState(false)
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => setReady(true))
-    return () => cancelAnimationFrame(frame)
-  }, [])
-  useLayoutEffect(() => {
-    const container = ref.current!
-    const update = () => {
-      const selected = container.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
-      if (selected) setIndicator({ left: selected.offsetLeft, width: selected.offsetWidth })
-    }
-    update()
-    const observer = new ResizeObserver(update)
-    observer.observe(container)
-    container.querySelectorAll('button').forEach((button) => observer.observe(button))
-    return () => observer.disconnect()
-  }, [active, items.length])
+  const { ref, marker } = useTabIndicator<HTMLDivElement>(active, items.length)
   return (
     <div className={small ? 'switch' : 'tabs'} ref={ref}>
-      <span
-        className="tab-indicator"
-        data-ready={ready || undefined}
-        aria-hidden="true"
-        style={{ left: indicator.left, width: indicator.width }}
-      />
+      {marker}
       {items.map(([id, label]) => (
         <button key={id} type="button" aria-pressed={id === active} onClick={() => change(id)}>
           {label}

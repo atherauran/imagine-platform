@@ -318,7 +318,7 @@ export function Clock() {
               <Maximize />
             </button>
           )}
-          <button className="icon" aria-label={t('Close', '关闭')} onClick={close}>
+          <button className="icon" aria-label={t('Close', '关闭')} onClick={() => close()}>
             <X />
           </button>
         </div>

@@ -213,7 +213,8 @@ export function useConnection() {
 }
 export type Connection = ReturnType<typeof useConnection>
 export type Panel =
-  (Edit & { onSaved?: (id: string) => void }) | { kind: 'settings' | 'members' | 'timer' | 'inbox' | 'new' }
+  | (Edit & { onSaved?: (id: string) => void })
+  | { kind: 'settings' | 'members' | 'timer' | 'inbox' | 'new' | 'commands' }
 function useWorkspace(c: Connection) {
   const { t } = useI(),
     me = c.me!,
@@ -278,10 +279,10 @@ function useWorkspace(c: Connection) {
   }
   const open = (panel: Panel) =>
     updatePanels([...panelRef.current, { ...panel, panelId: ++panelSequence.current, closing: false }])
-  const close = () => {
+  const close = (immediate = false) => {
     const target = panelRef.current.findLast((p) => !p.closing)
     if (!target) return
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (immediate || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       updatePanels(panelRef.current.filter((p) => p.panelId !== target.panelId))
       return
     }
