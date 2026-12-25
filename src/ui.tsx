@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type AnimationEventHandler,
   type ReactNode,
   type ReactElement,
 } from 'react'
@@ -86,7 +87,10 @@ export function Card({
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty">{children}</div>
 }
-export const PanelClosing = createContext(false)
+export const PanelClosing = createContext<{
+  closing: boolean
+  onAnimationEnd?: AnimationEventHandler<HTMLDialogElement>
+}>({ closing: false })
 
 export function Modal({
   title,
@@ -102,7 +106,7 @@ export function Modal({
   const { close } = useApp(),
     { t } = useI()
   const ref = useRef<HTMLDialogElement>(null)
-  const closing = useContext(PanelClosing)
+  const { closing, onAnimationEnd } = useContext(PanelClosing)
   const [localClosing, setLocalClosing] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -111,7 +115,7 @@ export function Modal({
     if (!onClose) return close()
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return onClose()
     setLocalClosing(true)
-    timer.current = setTimeout(onClose, 130)
+    timer.current = setTimeout(onClose, 1000)
   }
   useLayoutEffect(() => {
     const el = ref.current!
@@ -123,6 +127,12 @@ export function Modal({
       ref={ref}
       className={[wide && 'wide', (closing || localClosing) && 'is-closing'].filter(Boolean).join(' ')}
       inert={closing || localClosing}
+      onAnimationEnd={(event) => {
+        if (localClosing && event.target === event.currentTarget && event.animationName === 'dialog-out') {
+          clearTimeout(timer.current)
+          onClose?.()
+        } else onAnimationEnd?.(event)
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) dismiss()
       }}

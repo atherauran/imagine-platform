@@ -30,7 +30,7 @@ type Command = {
 export function CommandPalette({ pages }: { pages: { path: string; label: string; icon: LucideIcon }[] }) {
   const { t } = useI()
   const { all, admin, author, edit, open, close } = useApp()
-  const closing = useContext(PanelClosing)
+  const { closing, onAnimationEnd } = useContext(PanelClosing)
   const navigate = useNavigate()
   const scoutingPage = useMatch('/scouting')
   const competitionsPage = useMatch('/competitions')
@@ -194,6 +194,7 @@ export function CommandPalette({ pages }: { pages: { path: string; label: string
       ref={dialog}
       className={closing ? 'command-palette is-closing' : 'command-palette'}
       inert={closing}
+      onAnimationEnd={onAnimationEnd}
       aria-label={t('Command palette', '命令面板')}
       onCancel={(event) => {
         event.preventDefault()

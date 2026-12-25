@@ -2212,16 +2212,16 @@ dialog.command-palette[open] {
       visibility 0s;
   }
   dialog[open] {
-    animation: dialog-in 130ms ease-in-out backwards;
+    animation: dialog-in 150ms ease-in-out backwards;
   }
   dialog[open]::backdrop {
-    animation: backdrop-in 130ms ease-in-out both;
+    animation: backdrop-in 150ms ease-in-out both;
   }
   dialog[open].is-closing {
-    animation: dialog-out 130ms ease-in-out both;
+    animation: dialog-out 150ms ease-in-out both;
   }
   dialog[open].is-closing::backdrop {
-    animation: backdrop-out 130ms ease-in-out both;
+    animation: backdrop-out 150ms ease-in-out both;
   }
   .picker-menu {
     transform-origin: top center;

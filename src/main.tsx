@@ -32,7 +32,7 @@ import { CommandPalette } from './commands'
 
 function Shell() {
   const { t } = useI(),
-    { open, close, me, admin, panels, error, sync } = useApp(),
+    { open, close, finishClose, me, admin, panels, error, sync } = useApp(),
     { tasks, requests, notes } = useReminders()
   const { pathname } = useLocation(),
     [menu, show] = useState(false)
@@ -220,7 +220,16 @@ function Shell() {
             content = <Editor spec={p} />
         }
         return (
-          <PanelClosing.Provider key={p.panelId} value={p.closing}>
+          <PanelClosing.Provider
+            key={p.panelId}
+            value={{
+              closing: p.closing,
+              onAnimationEnd: (event) => {
+                if (p.closing && event.target === event.currentTarget && event.animationName === 'dialog-out')
+                  finishClose(p.panelId)
+              },
+            }}
+          >
             {content}
           </PanelClosing.Provider>
         )

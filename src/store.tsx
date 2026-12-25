@@ -234,7 +234,7 @@ function useWorkspace(c: Connection) {
   const [panels, setPanels] = useState<(Panel & { panelId: number; closing: boolean })[]>([])
   const panelRef = useRef(panels)
   const panelSequence = useRef(0)
-  const panelTimers = useRef<ReturnType<typeof setTimeout>[]>([])
+  const panelTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>())
   useEffect(() => () => panelTimers.current.forEach(clearTimeout), [])
   const all = c.records
     .filter((r) => !r.deleted)
@@ -291,19 +291,24 @@ function useWorkspace(c: Connection) {
   }
   const open = (panel: Panel) =>
     updatePanels([...panelRef.current, { ...panel, panelId: ++panelSequence.current, closing: false }])
+  function finishClose(panelId: number) {
+    clearTimeout(panelTimers.current.get(panelId))
+    panelTimers.current.delete(panelId)
+    updatePanels(panelRef.current.filter((p) => p.panelId !== panelId))
+  }
   const close = (immediate = false) => {
     const target = panelRef.current.findLast((p) => !p.closing)
     if (!target) return
     if (immediate || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      updatePanels(panelRef.current.filter((p) => p.panelId !== target.panelId))
+      finishClose(target.panelId)
       return
     }
     updatePanels(panelRef.current.map((p) => (p.panelId === target.panelId ? { ...p, closing: true } : p)))
-    const timer = setTimeout(() => {
-      updatePanels(panelRef.current.filter((p) => p.panelId !== target.panelId))
-      panelTimers.current = panelTimers.current.filter((id) => id !== timer)
-    }, 130)
-    panelTimers.current.push(timer)
+    // Fallback for interrupted or disabled animations.
+    panelTimers.current.set(
+      target.panelId,
+      setTimeout(() => finishClose(target.panelId), 1000),
+    )
   }
   const edit = (row: Item) => open({ kind: row.kind, row } as Edit)
   return {
@@ -320,6 +325,7 @@ function useWorkspace(c: Connection) {
     open,
     edit,
     close,
+    finishClose,
   }
 }
 function sameIdentity(row: Item, kind: Kind, data: Models[Kind], user: string) {

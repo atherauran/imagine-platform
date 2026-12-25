@@ -242,7 +242,7 @@ export function Practice() {
   )
 }
 export function Clock() {
-  const closing = useContext(PanelClosing)
+  const { closing, onAnimationEnd } = useContext(PanelClosing)
   const { close } = useApp(),
     { t } = useI(),
     [sound, toggle] = persistent('sound', true)
@@ -291,6 +291,7 @@ export function Clock() {
       ref={el}
       className={'timer' + (closing ? ' is-closing' : '')}
       inert={closing}
+      onAnimationEnd={onAnimationEnd}
       onCancel={(e) => {
         e.preventDefault()
         if (!closing) close()
