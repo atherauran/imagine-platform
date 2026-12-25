@@ -206,7 +206,7 @@ export function Editor({ spec }: { spec: Edit & { onSaved?: (id: string) => void
                         ...new Set(
                           list('log')
                             .map((r) => r.data.system)
-                            .filter((s) => !systems.includes(s)),
+                            .filter((s) => !systems.includes(s) && s.trim().toLowerCase() !== 'outtake'),
                         ),
                         ['Other', t('Custom…', '自定义')],
                       ]}

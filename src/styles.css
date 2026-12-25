@@ -1694,29 +1694,21 @@ button.hero:hover:not(:disabled) {
     display: none;
   }
 }
-@media (max-width: 1200px) {
-  .top nav {
-    --nav-gutter: 7px;
-    gap: 15px;
-  }
-  .topInner {
-    gap: 4px;
-  }
-  .team {
-    margin-right: 8px;
-    gap: 7px;
-  }
-}
-@media (max-width: 859px) {
+@media (max-width: 1050px) {
   .top nav,
   .top .profile,
   .team {
     display: none;
   }
-  .top .mobile,
-  .top .mobileBrand {
+  .top .mobile {
     display: inline-flex;
     align-items: center;
+  }
+  .top .mobileBrand {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .topInner {
     gap: 8px;
@@ -1828,7 +1820,6 @@ button.hero:hover:not(:disabled) {
   .topInner {
     gap: 5px;
   }
-  .top .palette-trigger,
   .top .icon,
   .top .new {
     width: 32px;
@@ -2028,16 +2019,15 @@ textarea:focus-visible {
   width: 21px;
   height: 21px;
 }
-@media (min-width: 1120px) and (pointer: fine) {
-  .top .palette-trigger {
-    width: auto;
-    gap: 6px;
-    padding-inline: 8px;
-  }
-  .top .palette-trigger kbd {
-    display: inline-block;
-    white-space: nowrap;
-  }
+.top .palette-trigger {
+  width: auto;
+  flex: none;
+  gap: 6px;
+  padding-inline: 6px;
+}
+.top .palette-trigger kbd {
+  display: inline-block;
+  white-space: nowrap;
 }
 dialog.command-palette {
   inset: min(13dvh, 110px) 0 auto;
@@ -2151,7 +2141,23 @@ dialog.command-palette[open] {
   min-width: 0;
 }
 
+@keyframes workspace-reveal {
+  from {
+    clip-path: inset(
+      var(--login-top) var(--login-right) calc(100% - var(--login-bottom)) var(--login-left) round 15px
+    );
+    background: var(--surface);
+  }
+  to {
+    clip-path: inset(0 round 0);
+    background: transparent;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
+  .workspace-reveal {
+    min-height: 100dvh;
+    animation: workspace-reveal 280ms cubic-bezier(0.2, 0.75, 0.2, 1);
+  }
   #root:not(:empty) {
     animation: site-in 220ms ease-out;
   }

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, Navigate } from 'react-router-dom'
 import {
@@ -230,11 +230,31 @@ function Shell() {
 }
 function App() {
   const c = useConnection()
+  const loginCard = useRef<DOMRect | null>(null)
   if (missingConfig) return <div className="login">Workspace configuration is missing.</div>
-  if (!c.ready || !c.me || c.me.status !== 'active') return <Auth c={c} />
+  if (!c.ready || !c.me || c.me.status !== 'active')
+    return (
+      <Auth
+        c={c}
+        onCard={(rect) => {
+          loginCard.current = rect
+        }}
+      />
+    )
+  const rect = loginCard.current
+  const reveal = rect
+    ? ({
+        '--login-top': Math.max(0, rect.top) + 'px',
+        '--login-left': Math.max(0, rect.left) + 'px',
+        '--login-right': Math.max(0, window.innerWidth - rect.right) + 'px',
+        '--login-bottom': rect.bottom + 'px',
+      } as CSSProperties)
+    : undefined
   return (
     <Workspace connection={c} key={c.me.id}>
-      <Shell />
+      <div className={reveal ? 'workspace-reveal' : undefined} style={reveal}>
+        <Shell />
+      </div>
     </Workspace>
   )
 }

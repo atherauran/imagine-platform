@@ -15,6 +15,15 @@ try {
   const initialSession = Promise.withResolvers()
   let workspaceCheck
   const cursors = []
+  let sessionRequests = 0
+  let rejectLogin = true
+  const reveals = []
+  await page.exposeFunction('recordReveal', () => reveals.push(true))
+  await page.addInitScript(() =>
+    document.addEventListener('animationstart', (event) => {
+      if (event.animationName === 'workspace-reveal') void window.recordReveal()
+    }),
+  )
   const changed = '2026-12-01T10:00:00.000Z'
   await page.route('**/api/workspace/**', async (route) => {
     const req = route.request()
@@ -22,6 +31,7 @@ try {
     const send = (json) => route.fulfill({ json })
     const path = url.pathname.split('/').at(-1)
     if (path === 'session') {
+      sessionRequests++
       await initialSession.promise
       return send({ id: authenticated ? id : null })
     }
@@ -30,6 +40,11 @@ try {
       assert.equal(body.name, 'Alex')
       assert.equal(req.headers()['x-imagine-request'], '1')
       name = body.name
+      authenticated = true
+      return send({ id })
+    }
+    if (path === 'login') {
+      if (rejectLogin) return route.fulfill({ status: 401, json: { message: 'Invalid password' } })
       authenticated = true
       return send({ id })
     }
@@ -75,23 +90,68 @@ try {
   workspaceCheck = Promise.withResolvers()
   await Promise.all([page.waitForRequest('**/api/workspace/sync?**'), button('Request access')])
   await page.getByRole('heading', { name: 'Join the team' }).waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Request access' }).isDisabled(), true)
+  assert.equal(sessionRequests, 1)
   workspaceCheck.resolve()
   await page.getByText('Awaiting approval').waitFor()
   assert.deepEqual(cursors, ['0'])
   status = 'active'
   await button('Check status')
   await page.getByText('Cached task').first().waitFor()
+  await page.waitForFunction(
+    () => getComputedStyle(document.querySelector('.workspace-reveal')).clipPath === 'none',
+  )
+  assert.equal(reveals.length, 1)
   workspaceCheck = Promise.withResolvers()
   await Promise.all([page.waitForRequest('**/api/workspace/sync?**'), page.reload()])
   assert.equal(await page.locator('#root').innerText(), '')
   workspaceCheck.resolve()
   await page.getByText('Cached task').first().waitFor()
   assert.deepEqual(cursors, ['0', '0', '1'])
+  assert.equal(reveals.length, 1)
   await page.getByTitle('Settings').click()
   await button('Sign out')
   await page.getByText('Create account').waitFor()
+  await page.getByLabel('Name').fill('Alex')
+  await page.getByLabel('Password').fill('sample-passphrase')
+  await button('Sign in')
+  await page.getByText('Invalid password').waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Sign in' }).isEnabled(), true)
+  rejectLogin = false
+  workspaceCheck = Promise.withResolvers()
+  await Promise.all([page.waitForRequest('**/api/workspace/sync?**'), button('Sign in')])
+  assert.equal(await page.getByRole('button', { name: 'Sign in' }).isDisabled(), true)
+  assert.equal(sessionRequests, 2)
+  workspaceCheck.resolve()
+  await page.locator('.top').waitFor()
+  await page.waitForFunction(
+    () => getComputedStyle(document.querySelector('.workspace-reveal')).clipPath === 'none',
+  )
+  assert.equal(reveals.length, 2)
+  for (const width of [1440, 1361, 1360, 1201, 1200, 1120, 1051, 1050, 859, 620, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    assert.equal(await page.locator('.top .palette-trigger kbd').isVisible(), true, 'Shortcut at ' + width)
+    assert.equal(
+      await page.locator('.topInner').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      true,
+      'Header at ' + width,
+    )
+    const nav = page.locator('.top nav')
+    if (await nav.isVisible()) {
+      const right = (await nav.boundingBox()).x + (await nav.boundingBox()).width
+      const palette = (await page.locator('.top .palette-trigger').boundingBox()).x
+      assert.ok(right <= palette, 'Navigation overlaps actions at ' + width)
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 860 })
+  await page.locator('.top nav').getByRole('link', { name: 'Engineering' }).click()
+  await button('New entry')
+  const dialog = page.locator('dialog[open]')
+  await dialog.locator('.field').filter({ hasText: 'Subsystem' }).locator('.picker-trigger').click()
+  await dialog.getByRole('option', { name: 'Intake', exact: true }).waitFor()
+  assert.equal(await dialog.getByRole('option', { name: 'Outtake', exact: true }).count(), 0)
   assert.deepEqual(errors, [])
-  console.log('Browser startup, signup, approval, cached incremental reads and sign-out passed.')
+  console.log('Auth, approval, caching, login reveal, responsive header and subsystem options passed.')
 } finally {
   await browser.close()
 }
