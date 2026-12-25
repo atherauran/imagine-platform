@@ -7,16 +7,20 @@ import { Page, Card, Pick, Filter, Tabs, TabContent, Empty } from './ui'
 import { eventPath, matchId, useFtc, type EventData } from './ftc'
 import { Feed, eventLink, LoadingData } from './competitions'
 import { roles } from './observations'
-export function Scouting() {
-  const { list, open, edit, author, me } = useApp(),
-    { t, time } = useI()
-  const [params, set] = useSearchParams(),
-    events = list('event')
+export function useScoutingEvent(requested: string | null) {
+  const { list, me } = useApp()
+  const events = list('event')
   const [last, remember] = persistent('event:' + me.id, '')
   const code =
-    [params.get('event'), last].find((v) => events.some((e) => e.data.code === v)) ||
-    events[0]?.data.code ||
-    ''
+    [requested, last].find((v) => events.some((e) => e.data.code === v)) || events[0]?.data.code || ''
+  return { code, events, remember }
+}
+
+export function Scouting() {
+  const { list, open, edit, author } = useApp(),
+    { t, time } = useI()
+  const [params, set] = useSearchParams()
+  const { code, events, remember } = useScoutingEvent(params.get('event'))
   const tabs: [string, string][] = [
     ['matches', t('Matches', '比赛')],
     ['pits', t('Pit profiles', '维修区档案')],
@@ -254,7 +258,7 @@ export function Scouting() {
             )}
             {path && !feed.pending && (
               <div className="between">
-                <Feed feeds={[feed]} reload={() => refresh(rev + 1)} />
+                <Feed feeds={[feed]} reload={() => refresh(rev + 1)} destination={{ event: code }} />
                 <Link className="link" to={eventLink(code)}>
                   {t('Official results', '官方结果')}
                 </Link>
@@ -547,12 +551,6 @@ function Sandbox() {
           </g>
         ))}
       </svg>
-      <small className="line">
-        {t(
-          'Drag robots and tap hives to flip them. Saved on this device.',
-          '拖动机器人，点击蜂巢翻转。布局保存在本机。',
-        )}
-      </small>
     </Card>
   )
 }

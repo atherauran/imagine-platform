@@ -9,12 +9,10 @@ import {
   ScanLine,
   Trophy,
   Settings2,
-  Users,
   Bell,
-  Search,
+  Keyboard,
   Menu,
   Plus,
-  ChevronsUpDown,
   X,
 } from 'lucide-react'
 import '@fontsource-variable/inter/index.css'
@@ -30,13 +28,18 @@ import { Scouting } from './scouting'
 import { Competitions } from './competitions'
 import { Editor } from './editor'
 import { Avatar, PanelClosing } from './ui'
+import { CommandPalette } from './commands'
 
 function Shell() {
   const { t } = useI(),
     { open, me, admin, panels, error, sync } = useApp(),
     { tasks, requests, notes } = useReminders()
   const { pathname } = useLocation(),
-    [menu, show] = useState(false)
+    [menu, show] = useState(false),
+    [palette, showPalette] = useState(false)
+  const paletteLabel = t('Command palette', '命令面板')
+  const appleKeyboard = /Mac|iPhone|iPad/.test(navigator.platform)
+  const shortcut = appleKeyboard ? '⌘ K' : 'Ctrl K'
   const nav = [
     { path: '/', icon: House, label: t('Home', '首页'), view: Home },
     { path: '/engineering', icon: NotebookText, label: t('Engineering', '工程日志'), view: Engineering },
@@ -60,14 +63,23 @@ function Shell() {
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (e.key === 'Escape') show(false)
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.altKey &&
+        !e.shiftKey &&
+        !e.isComposing &&
+        e.key.toLowerCase() === 'k'
+      ) {
         e.preventDefault()
-        if (!panels.length) open({ kind: 'search' })
+        if (!e.repeat && !panels.length) {
+          show(false)
+          showPalette((visible) => !visible)
+        }
       }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [panels])
+  }, [panels.length])
   return (
     <>
       <button
@@ -93,18 +105,6 @@ function Shell() {
         <nav>{links}</nav>
         <div className="spacer" />
         {isDemo && <div className="demo">{t('Local demo', '本地演示')}</div>}
-        {admin && (
-          <button
-            onClick={() => {
-              show(false)
-              open({ kind: 'members' })
-            }}
-          >
-            <Users />
-            {t('Members', '团队成员')}
-            {requests > 0 && <span className="count">{requests}</span>}
-          </button>
-        )}
         <button
           onClick={() => {
             show(false)
@@ -114,20 +114,13 @@ function Shell() {
           <Settings2 />
           {t('Settings', '设置')}
         </button>
-        <button
-          className="account"
-          onClick={() => {
-            show(false)
-            open({ kind: 'settings' })
-          }}
-        >
+        <div className="account">
           <Avatar name={me.name} id={me.id} />
           <div>
             {me.name}
             <small>{admin ? t('Admin', '管理员') : t('Member', '成员')}</small>
           </div>
-          <ChevronsUpDown />
-        </button>
+        </div>
       </aside>
       <main className="shell">
         <div className="top">
@@ -149,14 +142,15 @@ function Shell() {
             <div className="spacer" />
             {isDemo && <span className="previewBadge">{t('Demo', '演示')}</span>}
             <button
-              className="search"
-              aria-label={t('Search workspace', '搜索工作区')}
-              onClick={() => open({ kind: 'search' })}
-              title={t('Search workspace', '搜索工作区')}
+              className="palette-trigger"
+              aria-label={paletteLabel}
+              aria-haspopup="dialog"
+              aria-keyshortcuts={appleKeyboard ? 'Meta+K' : 'Control+K'}
+              onClick={() => showPalette(true)}
+              title={paletteLabel + ' (' + shortcut + ')'}
             >
-              <Search />
-              <span>{t('Search workspace', '搜索工作区')}</span>
-              <kbd>{navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'} K</kbd>
+              <Keyboard aria-hidden="true" />
+              <kbd aria-hidden="true">{shortcut}</kbd>
             </button>
             <button
               className="icon bell"
@@ -197,6 +191,7 @@ function Shell() {
           </Routes>
         </div>
       </main>
+      {palette && <CommandPalette pages={nav} dismiss={() => showPalette(false)} />}
       {panels.map((p) => {
         let content
         switch (p.kind) {
@@ -211,7 +206,6 @@ function Shell() {
             break
           case 'inbox':
           case 'new':
-          case 'search':
             content = <Utility kind={p.kind} />
             break
           default:

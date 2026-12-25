@@ -16,7 +16,7 @@ import {
   Layers,
 } from 'lucide-react'
 import { useApp, useI } from './store'
-import { Card, TaskLine, Empty, MiniChart, TabContent, Tabs, Avatar, Modal, Filter, labels } from './ui'
+import { Card, TaskLine, Empty, MiniChart, TabContent, Tabs, Avatar, Modal } from './ui'
 import { dateDelta, sortDue, summarize, type Item, type Mode } from './model'
 import { useResults } from './practice'
 import { eventPath, matchId, useFtc, type EventData } from './ftc'
@@ -311,13 +311,11 @@ export function Home() {
     </>
   )
 }
-export function Utility({ kind }: { kind: 'new' | 'inbox' | 'search' }) {
-  const { open, edit, all, close, author } = useApp(),
+export function Utility({ kind }: { kind: 'new' | 'inbox' }) {
+  const { open, edit, close } = useApp(),
     { t } = useI(),
     { tasks, notes, requests } = useReminders(),
-    actions = useActions(),
-    describe = useDescription(),
-    [q, query] = useState('')
+    actions = useActions()
   if (kind === 'new')
     return (
       <Modal title={t('Create', '新建')}>
@@ -336,51 +334,23 @@ export function Utility({ kind }: { kind: 'new' | 'inbox' | 'search' }) {
         ))}
       </Modal>
     )
-  if (kind === 'inbox')
-    return (
-      <Modal title={t('Reminders', '提醒')}>
-        {requests > 0 && (
-          <button className="line link" onClick={() => open({ kind: 'members' })}>
-            {t('Pending approvals', '待审核')} ({requests})
-          </button>
-        )}
-        {notes.map((r) => (
-          <button className="line plain" key={r.id} onClick={() => edit(r)}>
-            <Pin />
-            {r.data.title}
-          </button>
-        ))}
-        {tasks.map((row) => (
-          <TaskLine row={row} compact key={row.id} />
-        ))}
-        {!tasks.length && !notes.length && !requests && <Empty>{t('No reminders', '暂无提醒')}</Empty>}
-      </Modal>
-    )
-  const results = all
-    .filter((r) =>
-      [
-        describe(r),
-        author(r),
-        labels(t)[r.kind],
-        ...Object.values(r.data).filter((v) => typeof v === 'string'),
-      ]
-        .join(' ')
-        .toLowerCase()
-        .includes(q.toLowerCase()),
-    )
-    .slice(0, 30)
   return (
-    <Modal title={t('Search workspace', '搜索工作区')}>
-      <div className="body">
-        <Filter value={q} change={query} hint={t('Search team records…', '搜索团队记录…')} />
-      </div>
-      {results.map((r) => (
-        <button className="plain line" key={r.id} onClick={() => edit(r)}>
-          <span className="tag">{labels(t)[r.kind]}</span>
-          {describe(r)}
+    <Modal title={t('Reminders', '提醒')}>
+      {requests > 0 && (
+        <button className="line link" onClick={() => open({ kind: 'members' })}>
+          {t('Pending approvals', '待审核')} ({requests})
+        </button>
+      )}
+      {notes.map((r) => (
+        <button className="line plain" key={r.id} onClick={() => edit(r)}>
+          <Pin />
+          {r.data.title}
         </button>
       ))}
-      {!results.length && <Empty>{t('Nothing found', '未找到结果')}</Empty>}
+      {tasks.map((row) => (
+        <TaskLine row={row} compact key={row.id} />
+      ))}
+      {!tasks.length && !notes.length && !requests && <Empty>{t('No reminders', '暂无提醒')}</Empty>}
     </Modal>
   )
 }

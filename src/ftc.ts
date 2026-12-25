@@ -46,7 +46,24 @@ export type Match = {
 }
 export type EventData = EventInfo & { matches: Match[]; teams: Standing[] }
 export type TeamData = TeamInfo & { events: Standing[] }
+export const ftcSeason = 2026
 export const eventPath = (code: string) => (/^[A-Z0-9]{2,24}$/.test(code) ? 'event/' + code : '')
+
+export type ScoutDestination = { event?: string; team?: string; directory?: 'events' | 'teams' }
+
+export function scoutUrls({ event = '', team = '', directory }: ScoutDestination = {}) {
+  const code = event.trim().toUpperCase()
+  const path = eventPath(code)
+    ? `events/${ftcSeason}/${code}`
+    : /^[1-9]\d{0,5}$/.test(team)
+      ? 'teams/' + team
+      : (directory ?? '')
+  return {
+    ftcScout: 'https://ftcscout.org/' + (path === 'events' ? `events/${ftcSeason}` : path),
+    controlScout: 'https://controlscout.org/' + path,
+  }
+}
+
 export function matchId(m: Match) {
   const n = m.id % 1000
   switch (m.tournamentLevel) {

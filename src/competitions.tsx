@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Plus, RefreshCw, Search, Check, ChevronRight, ArrowLeft } from 'lucide-react'
+import { Plus, RefreshCw, Search, Check, ChevronRight, ArrowLeft, ArrowUpRight } from 'lucide-react'
 import { Page, Card, Empty, Tabs, Pick, TabContent } from './ui'
 import { useApp, useI } from './store'
 import {
   eventPath,
+  ftcSeason,
+  scoutUrls,
   useFtc,
   matchId,
   type EventInfo,
@@ -12,6 +14,7 @@ import {
   type TeamInfo,
   type EventData,
   type TeamData,
+  type ScoutDestination,
 } from './ftc'
 export const eventLink = (code: string, team = '') =>
   '/competitions?event=' + encodeURIComponent(code) + (team ? '&filter=' + team : '')
@@ -28,16 +31,19 @@ export function LoadingData() {
 export function Feed({
   feeds,
   reload,
+  destination,
 }: {
   feeds: { at?: number; error: string; loading: boolean }[]
   reload: () => void
+  destination: ScoutDestination
 }) {
   const { t, time, date } = useI()
+  const { ftcScout, controlScout } = scoutUrls(destination)
   const stamps = feeds.flatMap((f) => (f.at ? [f.at] : []))
   const at = stamps.length ? new Date(Math.min(...stamps)).toISOString() : ''
   return (
     <div className="row source">
-      <a href="https://ftcscout.org" target="_blank" rel="noreferrer">
+      <a href={ftcScout} target="_blank" rel="noreferrer">
         FTCScout
       </a>
       {at && (
@@ -51,6 +57,9 @@ export function Feed({
       <button className="icon" aria-label={t('Refresh', '刷新')} onClick={reload}>
         <RefreshCw className={feeds.some((f) => f.loading) ? 'spin' : ''} />
       </button>
+      <a className="scouting-site" href={controlScout} target="_blank" rel="noreferrer">
+        Control Scout <ArrowUpRight aria-hidden="true" />
+      </a>
     </div>
   )
 }
@@ -61,7 +70,11 @@ function Browse() {
     [search, run] = useState(''),
     [type, change] = useState('events'),
     [rev, refresh] = useState(0)
-  const events = useFtc<EventInfo[]>(search && type === 'events' ? 'events/search/2026' : '', search, rev)
+  const events = useFtc<EventInfo[]>(
+    search && type === 'events' ? 'events/search/' + ftcSeason : '',
+    search,
+    rev,
+  )
   const teams = useFtc<TeamInfo[]>(search && type === 'teams' ? 'teams/search' : '', search, rev)
   const ftc = useFtc<TeamData>('team/19682', '', rev)
   const followed = list('event').sort((a, b) => b.data.start.localeCompare(a.data.start))
@@ -207,7 +220,13 @@ function Browse() {
           </Card>
         </div>
       )}
-      {!ftc.pending && <Feed feeds={[ftc, events, teams]} reload={() => refresh(rev + 1)} />}
+      {!ftc.pending && (
+        <Feed
+          feeds={[ftc, events, teams]}
+          reload={() => refresh(rev + 1)}
+          destination={{ directory: type === 'teams' ? 'teams' : 'events' }}
+        />
+      )}
     </>
   )
 }
@@ -281,7 +300,10 @@ function Team({ number }: { number: string }) {
   const meta = useFtc<TeamData>('team/' + number, '', rev),
     d = meta.data
   if (meta.pending) return <LoadingData />
-  if (!d) return <Feed feeds={[meta]} reload={() => refresh(rev + 1)} />
+  const source = (
+    <Feed feeds={[meta]} reload={() => refresh(rev + 1)} destination={{ team: number, directory: 'teams' }} />
+  )
+  if (!d) return source
   return (
     <>
       <Card title={number + ' ' + (d?.name || '')}>
@@ -297,7 +319,7 @@ function Team({ number }: { number: string }) {
       <Card title={t('BIOBUZZ match history', 'BIOBUZZ 比赛历史')}>
         <Standings rows={d.events} team />
       </Card>
-      <Feed feeds={[meta]} reload={() => refresh(rev + 1)} />
+      {source}
     </>
   )
 }
@@ -315,7 +337,10 @@ function Event({ code, filter }: { code: string; filter: string }) {
     [b, setB] = useState(''),
     [followError, setFollowError] = useState('')
   if (info.pending) return <LoadingData />
-  if (info.error && !e && !local) return <Feed feeds={[info]} reload={() => refresh(rev + 1)} />
+  const source = (
+    <Feed feeds={[info]} reload={() => refresh(rev + 1)} destination={{ event: code, directory: 'events' }} />
+  )
+  if (info.error && !e && !local) return source
   const matches = e?.matches || []
   const teams = [...(e?.teams || [])].sort((a, b) => (a.stats?.rank || 999) - (b.stats?.rank || 999))
   const nums = [
@@ -471,7 +496,7 @@ function Event({ code, filter }: { code: string; filter: string }) {
           </>
         )}
       </TabContent>
-      {path && <Feed feeds={[info]} reload={() => refresh(rev + 1)} />}
+      {path && source}
     </>
   )
 }

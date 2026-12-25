@@ -213,8 +213,7 @@ export function useConnection() {
 }
 export type Connection = ReturnType<typeof useConnection>
 export type Panel =
-  | (Edit & { onSaved?: (id: string) => void })
-  | { kind: 'settings' | 'members' | 'search' | 'timer' | 'inbox' | 'new' }
+  (Edit & { onSaved?: (id: string) => void }) | { kind: 'settings' | 'members' | 'timer' | 'inbox' | 'new' }
 function useWorkspace(c: Connection) {
   const { t } = useI(),
     me = c.me!,
