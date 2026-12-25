@@ -129,8 +129,8 @@ export function fresh<K extends Kind>(kind: K): Models[K] {
   }
   return defaults[kind]
 }
-export const mean = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0)
-export const spread = (v: number[]) => {
+const mean = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0)
+const spread = (v: number[]) => {
   const m = mean(v)
   return Math.sqrt(mean(v.map((x) => (x - m) ** 2)))
 }

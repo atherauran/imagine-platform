@@ -10,9 +10,9 @@
   line-height: 1.48;
   font-weight: 450;
   color-scheme: light;
-  --bg: #f6f8fb;
+  --bg: #f8f9fc;
   --surface: #fff;
-  --ink: #182235;
+  --ink: #142139;
   --muted: #58677e;
   --line: #e0e5ed;
   --edge: #cfd7e2;
@@ -22,7 +22,6 @@
   --on: #fff;
   --hero: #2456d2;
   --danger: #bc3434;
-  --side: 228px;
   --gap: 13px;
   --card-inset: 13px;
   --tint: color-mix(in srgb, var(--accent) 9%, var(--surface));
@@ -383,7 +382,6 @@ aside {
   top: 0;
   bottom: 0;
   left: 0;
-  width: var(--side);
   background: var(--surface);
   border-right: 1px solid var(--line);
   padding: 0 15px;
@@ -453,7 +451,6 @@ nav a.active {
   white-space: nowrap;
 }
 .avatar,
-.tile,
 .count {
   display: inline-grid;
   place-items: center;
@@ -472,23 +469,19 @@ nav a.active {
   color: var(--accent);
   font-size: 16px;
 }
-.c0,
-.tile0 {
+.c0 {
   background: #e6efff;
   color: #2453cb;
 }
-.c1,
-.tile1 {
+.c1 {
   background: #e7f6f0;
   color: #0d7753;
 }
-.c2,
-.tile2 {
+.c2 {
   background: #fff0df;
   color: #b85b0b;
 }
-.c3,
-.tile3 {
+.c3 {
   background: #f1eafe;
   color: #7944c5;
 }
@@ -508,14 +501,7 @@ nav a.active {
   vertical-align: 1px;
   border-radius: 8px;
 }
-.shell {
-  margin-left: var(--side);
-}
 .top {
-  padding: 0 clamp(22px, 3.2vw, 58px);
-
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
   gap: 12px;
   position: sticky;
   top: 0;
@@ -566,10 +552,6 @@ kbd {
 .heading {
   min-height: 39px;
 }
-.welcome .muted {
-  font-size: 13px;
-}
-
 .dashboard,
 .split,
 .cols {
@@ -1399,9 +1381,6 @@ textarea {
 /* Team navigation and pit board */
 :root {
   --display: 'Space Grotesk Variable', 'Inter Variable', sans-serif;
-  --ink: #142139;
-  --bg: #f8f9fc;
-  --side: 0px;
   --paper: #dceaff;
   --stripe: #3267fb;
 }
@@ -1728,9 +1707,6 @@ button.hero:hover:not(:disabled) {
 }
 [data-theme='dark'] .pinboard :is(.link, .lucide, p) {
   color: #fff3c5;
-}
-.taskline .hit {
-  font-size: 14px;
 }
 .dashboard .card header {
   padding: 14px var(--card-inset) 9px;
@@ -2293,20 +2269,18 @@ dialog.command-palette[open] {
 }
 @keyframes dialog-in {
   from {
-    transform: translateY(10px) scale(0.985);
+    opacity: 0;
   }
   to {
-    transform: none;
+    opacity: 1;
   }
 }
 @keyframes dialog-out {
   from {
     opacity: 1;
-    transform: none;
   }
   to {
     opacity: 0;
-    transform: translateY(6px) scale(0.985);
   }
 }
 @keyframes backdrop-in {

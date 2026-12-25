@@ -20,7 +20,7 @@ const balls = [
   ['both', 'Both', '都可以'],
   ['none', 'Neither', '都不行'],
 ]
-export const issues = [
+const issues = [
   ['disconnected', 'Disconnected', '断联'],
   ['mechanical-failure', 'Mechanical failure', '机械故障'],
   ['defense', 'Defense', '防守'],

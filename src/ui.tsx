@@ -18,7 +18,6 @@ import {
   CalendarDays,
   ChevronRight,
   Circle,
-  CircleDashed,
   CircleDot,
   Minus,
   Plus,
@@ -456,20 +455,23 @@ export function Multi({
 }
 export function useTabIndicator<T extends HTMLElement>(active: string, itemCount: number) {
   const ref = useRef<T>(null)
-  const [indicator, setIndicator] = useState({ left: 0, width: 0 })
-  const [ready, setReady] = useState(false)
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => setReady(true))
-    return () => cancelAnimationFrame(frame)
-  }, [])
+  const previousActive = useRef(active)
+  const [indicator, setIndicator] = useState({ left: 0, width: 0, animate: false })
   useLayoutEffect(() => {
     const container = ref.current!
-    const update = () => {
+    const changed = previousActive.current !== active
+    previousActive.current = active
+    const update = (animate = false) => {
       const selected = container.querySelector<HTMLElement>('[aria-pressed="true"], [aria-current="page"]')
-      if (selected) setIndicator({ left: selected.offsetLeft, width: selected.offsetWidth })
+      if (!selected || !selected.offsetWidth) return
+      const left = selected.offsetLeft,
+        width = selected.offsetWidth
+      setIndicator((old) =>
+        old.left === left && old.width === width ? old : { left, width, animate: animate && old.width > 0 },
+      )
     }
-    update()
-    const observer = new ResizeObserver(update)
+    update(changed)
+    const observer = new ResizeObserver(() => update())
     observer.observe(container)
     container.querySelectorAll('button, a').forEach((item) => observer.observe(item))
     return () => observer.disconnect()
@@ -477,7 +479,12 @@ export function useTabIndicator<T extends HTMLElement>(active: string, itemCount
   return {
     ref,
     marker: (
-      <span className="tab-indicator" data-ready={ready || undefined} aria-hidden="true" style={indicator} />
+      <span
+        className="tab-indicator"
+        data-ready={indicator.animate || undefined}
+        aria-hidden="true"
+        style={{ left: indicator.left, width: indicator.width }}
+      />
     ),
   }
 }
@@ -727,4 +734,3 @@ export function MiniChart({
     </div>
   )
 }
-export { CircleDashed, ChevronRight }

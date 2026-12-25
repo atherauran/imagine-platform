@@ -15,7 +15,7 @@ import { demo, people } from './demo'
 export const isDemo = !workspaceEnabled
 export const missingConfig =
   isDemo && import.meta.env.PROD && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
-export type Lang = 'en' | 'zh'
+type Lang = 'en' | 'zh'
 export function persistent<T>(key: string, initial: T) {
   const [v, set] = useState<T>(() => JSON.parse(localStorage.getItem(key) ?? 'null') ?? initial)
   return [
@@ -26,7 +26,7 @@ export function persistent<T>(key: string, initial: T) {
     },
   ] as const
 }
-export function usePreferences() {
+function usePreferences() {
   const [lang, setLang] = persistent<Lang>('language', navigator.language.startsWith('zh') ? 'zh' : 'en')
   const [theme, setTheme] = persistent(
     'theme',
@@ -224,7 +224,7 @@ export function useConnection() {
   return { members, me, records, setRecords, user, ready, error, sync, setAvatar }
 }
 export type Connection = ReturnType<typeof useConnection>
-export type Panel =
+type Panel =
   | (Edit & { onSaved?: (id: string) => void })
   | { kind: 'settings' | 'members' | 'timer' | 'inbox' | 'new' | 'commands' }
 function useWorkspace(c: Connection) {
