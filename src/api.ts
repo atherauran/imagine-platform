@@ -3,9 +3,15 @@ export const workspaceEnabled = import.meta.env.VITE_WORKSPACE === '1'
 export const workspaceUrl = (path: string) => prefix + path
 
 const listeners = new Set<(id?: string | null) => void>()
-const tabs = workspaceEnabled ? new BroadcastChannel('imagine-session') : null
+type SessionBootstrap = { response?: Promise<Response | undefined>; channel: BroadcastChannel }
+const bootstrap = (window as Window & { __imagineBootstrap?: SessionBootstrap }).__imagineBootstrap
+const tabs = workspaceEnabled ? (bootstrap?.channel ?? new BroadcastChannel('imagine-session')) : null
 const notify = (id?: string | null) => listeners.forEach((listener) => listener(id))
-if (tabs) tabs.onmessage = () => notify()
+if (tabs)
+  tabs.onmessage = () => {
+    if (bootstrap) bootstrap.response = undefined
+    notify()
+  }
 
 export function watchSession(listener: (id?: string | null) => void) {
   listeners.add(listener)
@@ -28,12 +34,16 @@ export async function request<T = void>(path: string, method = 'GET', data?: unk
   const headers: Record<string, string> = {}
   if (method !== 'GET') headers['X-Imagine-Request'] = '1'
   if (body !== undefined) headers['Content-Type'] = body instanceof Blob ? body.type : 'application/json'
-  const response = await fetch(workspaceUrl(path), {
-    method,
-    headers,
-    body,
-    cache: 'no-store',
-  })
+  const earlySession = method === 'GET' && path === '/session' ? bootstrap?.response : undefined
+  if (earlySession && bootstrap) bootstrap.response = undefined
+  const response =
+    (await earlySession) ??
+    (await fetch(workspaceUrl(path), {
+      method,
+      headers,
+      body,
+      cache: 'no-store',
+    }))
   if (!response.ok) {
     if (response.status === 401 && path !== '/login') notify()
     const error = await response.json().catch(() => null)

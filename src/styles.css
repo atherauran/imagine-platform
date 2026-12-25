@@ -2156,7 +2156,7 @@ dialog.command-palette[open] {
 @media (prefers-reduced-motion: no-preference) {
   .workspace-reveal {
     min-height: 100dvh;
-    animation: workspace-reveal 280ms cubic-bezier(0.2, 0.75, 0.2, 1);
+    animation: workspace-reveal 520ms cubic-bezier(0.25, 0.1, 0.25, 1);
   }
   #root:not(:empty) {
     animation: site-in 220ms ease-out;

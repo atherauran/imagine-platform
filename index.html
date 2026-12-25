@@ -4,6 +4,18 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <title>Imagine Platform</title>
+    <script>
+      if ('%VITE_WORKSPACE%' === '1' && typeof BroadcastChannel !== 'undefined') {
+        const bootstrap = {
+          response: fetch('/api/workspace/session', { cache: 'no-store' }).catch(() => undefined),
+          channel: new BroadcastChannel('imagine-session'),
+        }
+        bootstrap.channel.onmessage = () => {
+          bootstrap.response = undefined
+        }
+        window.__imagineBootstrap = bootstrap
+      }
+    </script>
     <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <link rel="manifest" href="/site.webmanifest" />

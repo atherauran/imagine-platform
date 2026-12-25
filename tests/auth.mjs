@@ -80,7 +80,15 @@ try {
     }
     return route.fulfill({ status: 404 })
   })
-  await Promise.all([page.waitForRequest('**/api/workspace/session'), page.goto('http://127.0.0.1:4173')])
+  const loadJS = Promise.withResolvers()
+  await page.route('**/assets/*.js', async (route) => {
+    await loadJS.promise
+    await route.continue()
+  })
+  const firstVisit = page.goto('http://127.0.0.1:4173')
+  await page.waitForRequest('**/api/workspace/session')
+  loadJS.resolve()
+  await firstVisit
   assert.equal(await page.locator('#root').innerText(), '')
   initialSession.resolve()
   const button = (name) => page.getByRole('button', { name, exact: true }).first().click()
@@ -124,11 +132,17 @@ try {
   assert.equal(sessionRequests, 2)
   workspaceCheck.resolve()
   await page.locator('.top').waitFor()
+  assert.equal(
+    await page.locator('.workspace-reveal').evaluate((el) => getComputedStyle(el).animationDuration),
+    '0.52s',
+  )
   await page.waitForFunction(
     () => getComputedStyle(document.querySelector('.workspace-reveal')).clipPath === 'none',
   )
   assert.equal(reveals.length, 2)
-  for (const width of [1440, 1361, 1360, 1201, 1200, 1120, 1050, 960, 900, 880, 871, 870, 860, 859, 620, 390, 320]) {
+  for (const width of [
+    1440, 1361, 1360, 1201, 1200, 1120, 1050, 960, 900, 880, 871, 870, 860, 859, 620, 390, 320,
+  ]) {
     await page.setViewportSize({ width, height: 844 })
     assert.equal(await page.locator('.top .palette-trigger kbd').isVisible(), true, 'Shortcut at ' + width)
     assert.equal(
@@ -150,6 +164,9 @@ try {
   const dialog = page.locator('dialog[open]')
   await dialog.locator('.field').filter({ hasText: 'Subsystem' }).locator('.picker-trigger').click()
   await dialog.getByRole('option', { name: 'Intake', exact: true }).waitFor()
+  for (const name of ['Turret', 'Shooter']) {
+    assert.equal(await dialog.getByRole('option', { name, exact: true }).count(), 1)
+  }
   assert.equal(await dialog.getByRole('option', { name: 'Outtake', exact: true }).count(), 0)
   assert.deepEqual(errors, [])
   console.log('Auth, approval, caching, login reveal, responsive header and subsystem options passed.')

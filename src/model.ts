@@ -76,7 +76,7 @@ export const plusDays = (n: number) => today(new Date(Date.now() + n * 86400000)
 export const dateDelta = (date: string) => Math.round((Date.parse(date) - Date.parse(today())) / 86400000)
 export const sortDue = (a: Item<'task'>, b: Item<'task'>) =>
   (a.data.due || '9999').localeCompare(b.data.due || '9999')
-export const systems = ['Drivetrain', 'Intake', 'Electronics', 'Programming', 'CAD', 'Other']
+export const systems = ['Drivetrain', 'Intake', 'Turret', 'Shooter', 'Electronics', 'Programming', 'CAD', 'Other']
 export function fresh<K extends Kind>(kind: K): Models[K] {
   const defaults: Models = {
     task: { title: '', people: [], due: '', status: 'todo', notes: '' },

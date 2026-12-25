@@ -13,6 +13,15 @@ export async function onRequest({ request, env }: { request: Request; env: Confi
   if (!env.IMAGINE_BACKEND || !env.IMAGINE_PROXY_KEY) return unavailable()
 
   const incoming = new URL(request.url)
+  // A missing or malformed session cookie cannot identify a member.
+  if (
+    request.method === 'GET' &&
+    incoming.pathname === '/api/workspace/session' &&
+    !/(?:^|;\s*)imagine_session=[\w-]{43}(?:;|$)/.test(request.headers.get('Cookie') || '')
+  ) {
+    return Response.json({ id: null }, { headers: { 'Cache-Control': 'no-store' } })
+  }
+
   const target = new URL('http://localhost:17826')
   target.pathname = incoming.pathname
   target.search = incoming.search
