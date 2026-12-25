@@ -1,12 +1,15 @@
 import {
+  cloneElement,
   createContext,
   useContext,
   useEffect,
   useLayoutEffect,
+  useId,
   useRef,
   useState,
   type KeyboardEvent,
   type ReactNode,
+  type ReactElement,
 } from 'react'
 import {
   Check,
@@ -139,25 +142,14 @@ export function Modal({
     </dialog>
   )
 }
-export function Field({ label, children }: { label: ReactNode; children: ReactNode }) {
-  const dismissing = useRef(false)
+export function Field({ label, children }: { label: ReactNode; children: ReactElement<{ id?: string }> }) {
+  const generatedId = useId()
+  const id = children.props.id ?? generatedId
   return (
-    <label
-      className="field"
-      onPointerDownCapture={(e) => {
-        dismissing.current =
-          e.target === e.currentTarget &&
-          !!e.currentTarget.querySelector('.picker-trigger[aria-expanded="true"]')
-      }}
-      onClick={(e) => {
-        // A label normally forwards its click to the picker button after outside-click dismissal.
-        if (e.target === e.currentTarget && dismissing.current) e.preventDefault()
-        dismissing.current = false
-      }}
-    >
-      {label}
-      {children}
-    </label>
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      {cloneElement(children, { id })}
+    </div>
   )
 }
 function usePicker() {
@@ -166,21 +158,34 @@ function usePicker() {
   useEffect(() => {
     if (!open) return
     const dismiss = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false)
+      const target = e.target
+      if (!(target instanceof Element) || ref.current?.contains(target)) return
+      const label = target.closest('label')
+      if (label?.control && ref.current?.contains(label.control)) return
+      setOpen(false)
     }
-    document.addEventListener('pointerdown', dismiss)
-    return () => document.removeEventListener('pointerdown', dismiss)
+    document.addEventListener('pointerdown', dismiss, true)
+    return () => document.removeEventListener('pointerdown', dismiss, true)
   }, [open])
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key !== 'Escape' || !open) return
     e.preventDefault()
     e.stopPropagation()
     setOpen(false)
+    ref.current?.querySelector<HTMLButtonElement>('.picker-trigger')?.focus({ preventScroll: true })
   }
-  return { open, setOpen, ref, onKeyDown }
+  function select(event: React.MouseEvent<HTMLButtonElement>) {
+    // Keep keyboard focus on the trigger when the selected option is removed.
+    event.preventDefault()
+    if (event.detail === 0)
+      ref.current?.querySelector<HTMLButtonElement>('.picker-trigger')?.focus({ preventScroll: true })
+    setOpen(false)
+  }
+  return { open, setOpen, ref, onKeyDown, select }
 }
 
 export function Pick({
+  id,
   value,
   options,
   change,
@@ -188,6 +193,7 @@ export function Pick({
   required = false,
   label,
 }: {
+  id?: string
   value: string
   options: (string | [string, string])[]
   change: (s: string) => void
@@ -195,7 +201,7 @@ export function Pick({
   required?: boolean
   label?: string
 }) {
-  const { open, setOpen, ref, onKeyDown } = usePicker()
+  const { open, setOpen, ref, onKeyDown, select } = usePicker()
   const entries: [string, string][] = [
     ...(placeholder ? [['', placeholder] as [string, string]] : []),
     ...options.map((o): [string, string] => (typeof o === 'string' ? [o, o] : o)),
@@ -204,11 +210,12 @@ export function Pick({
     <div className="picker" ref={ref} onKeyDown={onKeyDown}>
       <button
         type="button"
+        id={id}
         className="picker-trigger"
         aria-label={label ? label + ': ' + (entries.find(([v]) => v === value)?.[1] || value) : undefined}
         aria-haspopup="listbox"
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={() => setOpen((wasOpen) => !wasOpen)}
       >
         <span>{entries.find(([v]) => v === value)?.[1] || placeholder || value}</span>
         <ChevronDown />
@@ -232,9 +239,9 @@ export function Pick({
               role="option"
               aria-selected={v === value}
               key={v}
-              onClick={() => {
+              onClick={(e) => {
+                select(e)
                 change(v)
-                setOpen(false)
               }}
             >
               {l}
@@ -247,12 +254,14 @@ export function Pick({
   )
 }
 export function DatePicker({
+  id,
   value,
   change,
   required = false,
   min,
   label,
 }: {
+  id?: string
   value: string
   change: (v: string) => void
   required?: boolean
@@ -260,7 +269,7 @@ export function DatePicker({
   label: string
 }) {
   const { lang, t } = useI()
-  const { open, setOpen, ref, onKeyDown } = usePicker()
+  const { open, setOpen, ref, onKeyDown, select } = usePicker()
   const calendar = useRef<HTMLDivElement>(null)
   const [month, setMonth] = useState(() => {
     const d = value ? new Date(value + 'T12:00:00') : new Date()
@@ -292,6 +301,7 @@ export function DatePicker({
     window.addEventListener('resize', position)
     window.addEventListener('scroll', position, true)
     return () => {
+      if (popup.matches(':popover-open')) popup.hidePopover()
       observer.disconnect()
       window.removeEventListener('resize', position)
       window.removeEventListener('scroll', position, true)
@@ -302,11 +312,12 @@ export function DatePicker({
     <div className="picker date-picker" ref={ref} onKeyDown={onKeyDown}>
       <button
         type="button"
+        id={id}
         className="picker-trigger"
         aria-label={label}
         aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={() => setOpen((wasOpen) => !wasOpen)}
       >
         <span>
           {value
@@ -372,9 +383,9 @@ export function DatePicker({
                   key={v}
                   disabled={!!min && v < min}
                   aria-pressed={v === value}
-                  onClick={() => {
+                  onClick={(e) => {
+                    select(e)
                     change(v)
-                    setOpen(false)
                   }}
                 >
                   {i + 1}
@@ -386,9 +397,9 @@ export function DatePicker({
             <button
               type="button"
               className="calendar-clear"
-              onClick={() => {
+              onClick={(e) => {
+                select(e)
                 change('')
-                setOpen(false)
               }}
             >
               {t('Clear date', '清除日期')}

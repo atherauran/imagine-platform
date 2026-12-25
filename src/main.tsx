@@ -258,6 +258,23 @@ function App() {
     </Workspace>
   )
 }
+// Some browsers give programmatically focused dialog controls a visible ring after a tap.
+document.addEventListener(
+  'pointerdown',
+  () => {
+    document.documentElement.dataset.inputMode = 'pointer'
+  },
+  true,
+)
+document.addEventListener(
+  'keydown',
+  (event) => {
+    if (!['Shift', 'Control', 'Alt', 'Meta'].includes(event.key))
+      document.documentElement.dataset.inputMode = 'keyboard'
+  },
+  true,
+)
+
 createRoot(document.getElementById('root')!).render(
   <BrowserRouter>
     <Preferences>

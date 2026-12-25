@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 // Run against a VITE_WORKSPACE=1 production preview on port 4173.
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, args: ['--disable-gpu'] })
 try {
-  const page = await browser.newPage({ locale: 'en-US' })
+  const page = await browser.newPage({ locale: 'en-US', hasTouch: true })
   page.setDefaultTimeout(6000)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -150,7 +150,11 @@ try {
   ]) {
     await page.setViewportSize({ width, height: 844 })
     assert.equal(await page.locator('.top .palette-trigger').isVisible(), true, 'Palette button at ' + width)
-    assert.equal(await page.locator('.top .palette-trigger kbd').isVisible(), width > 870, 'Shortcut at ' + width)
+    assert.equal(
+      await page.locator('.top .palette-trigger kbd').isVisible(),
+      width > 870,
+      'Shortcut at ' + width,
+    )
     assert.equal(
       await page.locator('.topInner').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
       true,
@@ -168,6 +172,57 @@ try {
   await page.locator('dialog.command-palette[open]').waitFor()
   await page.keyboard.press('Escape')
   await page.locator('dialog.command-palette[open]').waitFor({ state: 'detached' })
+  // Mobile touch input: reminders stay solid and tapping does not show a focus ring.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = 'dark'
+  })
+  await page.getByRole('button', { name: 'Reminders', exact: true }).tap()
+  const reminders = page.locator('dialog[open]')
+  await reminders.getByRole('heading', { name: 'Reminders' }).waitFor()
+  await page.waitForFunction(() => {
+    const el = document.querySelector('dialog[open]')
+    return el && getComputedStyle(el).opacity === '1' && getComputedStyle(el).transform === 'none'
+  })
+  assert.equal(await reminders.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(25, 31, 42)')
+  assert.equal(
+    await reminders.evaluate((el) => getComputedStyle(el, '::backdrop').backgroundColor),
+    'rgba(10, 20, 37, 0.72)',
+  )
+  const closeReminder = reminders.getByRole('button', { name: 'Close', exact: true })
+  assert.equal(await closeReminder.evaluate((el) => getComputedStyle(el).outlineStyle), 'none')
+  await page.keyboard.press('Tab')
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.inputMode), 'keyboard')
+  assert.equal(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), 'solid')
+  await closeReminder.tap()
+  await reminders.waitFor({ state: 'detached' })
+
+  // Tapping options within a field must update the value without reopening its list.
+  await page.getByRole('button', { name: 'New log entry', exact: true }).tap()
+  const mobileLog = page.locator('dialog[open]')
+  const subsystem = mobileLog.locator('.field').filter({ hasText: 'Subsystem' })
+  const trigger = subsystem.locator('.picker-trigger')
+  const fieldLabel = subsystem.locator('label')
+  await trigger.tap()
+  await subsystem.getByRole('option', { name: 'Turret', exact: true }).tap()
+  await page.waitForTimeout(180)
+  assert.equal(await trigger.getAttribute('aria-expanded'), 'false')
+  assert.equal(await trigger.innerText(), 'Turret')
+  assert.equal(await subsystem.locator('.picker-menu').count(), 0)
+  await fieldLabel.tap()
+  assert.equal(await trigger.getAttribute('aria-expanded'), 'true')
+  await fieldLabel.tap()
+  assert.equal(await trigger.getAttribute('aria-expanded'), 'false')
+  const date = mobileLog.locator('.date-picker .picker-trigger')
+  await date.tap()
+  await mobileLog.locator('.calendar-grid button').filter({ hasText: /^15$/ }).tap()
+  assert.equal(await date.getAttribute('aria-expanded'), 'false')
+  assert.equal(await mobileLog.locator('.calendar').count(), 0)
+  await trigger.tap()
+  await mobileLog.getByRole('heading', { name: 'Log entry', exact: true }).tap()
+  assert.equal(await trigger.getAttribute('aria-expanded'), 'false')
+  await mobileLog.getByRole('button', { name: 'Close', exact: true }).tap()
+  await mobileLog.waitFor({ state: 'detached' })
   await page.setViewportSize({ width: 1280, height: 860 })
   await page.locator('.top nav').getByRole('link', { name: 'Engineering' }).click()
   await button('New entry')

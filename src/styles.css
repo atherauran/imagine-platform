@@ -125,8 +125,8 @@ a {
   text-decoration: none;
 }
 :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: 2px solid color-mix(in srgb, var(--accent) 75%, transparent);
+  outline-offset: 1px;
 }
 @media (prefers-reduced-motion: no-preference) {
   button,
@@ -1051,7 +1051,11 @@ dialog {
 dialog.wide {
   width: min(620px, 96vw);
 }
-dialog::backdrop,
+dialog::backdrop {
+  background: rgb(10 20 37 / 72%);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
 .scrim {
   background: #0a14254d;
   backdrop-filter: blur(2px);
@@ -2020,6 +2024,13 @@ textarea:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--accent) 65%, transparent);
   outline-offset: 0;
 }
+:root[data-input-mode='pointer'] :focus-visible {
+  outline: none;
+}
+:root[data-input-mode='pointer']
+  :is(input:not([type='checkbox'], [type='range']), textarea, select):focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 65%, var(--edge));
+}
 .top .palette-trigger svg {
   width: 21px;
   height: 21px;
@@ -2183,7 +2194,7 @@ dialog.command-palette[open] {
       visibility 0s;
   }
   dialog[open] {
-    animation: dialog-in 150ms ease-out both;
+    animation: dialog-in 150ms ease-out backwards;
   }
   dialog[open]::backdrop {
     animation: backdrop-in 150ms ease-out both;
@@ -2240,11 +2251,9 @@ dialog.command-palette[open] {
 }
 @keyframes dialog-in {
   from {
-    opacity: 0;
     transform: translateY(10px) scale(0.985);
   }
   to {
-    opacity: 1;
     transform: none;
   }
 }
