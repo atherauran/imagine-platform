@@ -885,7 +885,7 @@ button.announcement:hover:not(:disabled) {
   overflow: auto;
 }
 .observations {
-  max-height: 290px;
+  max-height: 285px;
 }
 table {
   width: 100%;
@@ -2212,16 +2212,16 @@ dialog.command-palette[open] {
       visibility 0s;
   }
   dialog[open] {
-    animation: dialog-in 150ms ease-out backwards;
+    animation: dialog-in 100ms ease-out backwards;
   }
   dialog[open]::backdrop {
-    animation: backdrop-in 150ms ease-out both;
+    animation: backdrop-in 100ms ease-out both;
   }
   dialog[open].is-closing {
-    animation: dialog-out 150ms ease-in both;
+    animation: dialog-out 100ms ease-in both;
   }
   dialog[open].is-closing::backdrop {
-    animation: backdrop-out 150ms ease-in both;
+    animation: backdrop-out 100ms ease-in both;
   }
   .picker-menu {
     transform-origin: top center;

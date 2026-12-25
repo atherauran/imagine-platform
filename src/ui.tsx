@@ -111,7 +111,7 @@ export function Modal({
     if (!onClose) return close()
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return onClose()
     setLocalClosing(true)
-    timer.current = setTimeout(onClose, 150)
+    timer.current = setTimeout(onClose, 100)
   }
   useLayoutEffect(() => {
     const el = ref.current!

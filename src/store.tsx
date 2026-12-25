@@ -302,7 +302,7 @@ function useWorkspace(c: Connection) {
     const timer = setTimeout(() => {
       updatePanels(panelRef.current.filter((p) => p.panelId !== target.panelId))
       panelTimers.current = panelTimers.current.filter((id) => id !== timer)
-    }, 150)
+    }, 100)
     panelTimers.current.push(timer)
   }
   const edit = (row: Item) => open({ kind: row.kind, row } as Edit)

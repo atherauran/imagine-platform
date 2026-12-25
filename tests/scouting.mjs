@@ -67,7 +67,7 @@ try {
     'Q1',
   ])
   const area = page.locator('.observations')
-  assert.equal(await area.evaluate((el) => getComputedStyle(el).maxHeight), '290px')
+  assert.equal(await area.evaluate((el) => getComputedStyle(el).maxHeight), '285px')
   const size = await area.evaluate((el) => ({
     height: el.clientHeight,
     scrollHeight: el.scrollHeight,
@@ -82,7 +82,7 @@ try {
   assert.ok(await area.evaluate((el) => el.scrollTop > 0))
   await page.getByPlaceholder('Search team or match…').fill('Q1')
   assert.deepEqual(await rows.locator('td:first-child').allTextContents(), ['Q1'])
-  assert.ok(await area.evaluate((el) => el.clientHeight < 290 && el.scrollHeight === el.clientHeight))
+  assert.ok(await area.evaluate((el) => el.clientHeight < 285 && el.scrollHeight === el.clientHeight))
   await page.getByPlaceholder('Search team or match…').fill('')
   assert.equal(await rows.count(), 9)
   await page.getByRole('button', { name: 'Partner selection', exact: true }).click()
