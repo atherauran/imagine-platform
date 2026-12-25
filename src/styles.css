@@ -1694,7 +1694,7 @@ button.hero:hover:not(:disabled) {
     display: none;
   }
 }
-@media (max-width: 1050px) {
+@media (max-width: 859px) {
   .top nav,
   .top .profile,
   .team {
