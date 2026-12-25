@@ -128,7 +128,7 @@ try {
     () => getComputedStyle(document.querySelector('.workspace-reveal')).clipPath === 'none',
   )
   assert.equal(reveals.length, 2)
-  for (const width of [1440, 1361, 1360, 1201, 1200, 1120, 1050, 960, 900, 880, 860, 859, 620, 390, 320]) {
+  for (const width of [1440, 1361, 1360, 1201, 1200, 1120, 1050, 960, 900, 880, 871, 870, 860, 859, 620, 390, 320]) {
     await page.setViewportSize({ width, height: 844 })
     assert.equal(await page.locator('.top .palette-trigger kbd').isVisible(), true, 'Shortcut at ' + width)
     assert.equal(
@@ -137,7 +137,7 @@ try {
       'Header at ' + width,
     )
     const nav = page.locator('.top nav')
-    assert.equal(await nav.isVisible(), width > 859, 'Navigation mode at ' + width)
+    assert.equal(await nav.isVisible(), width > 870, 'Navigation mode at ' + width)
     if (await nav.isVisible()) {
       const right = (await nav.boundingBox()).x + (await nav.boundingBox()).width
       const palette = (await page.locator('.top .palette-trigger').boundingBox()).x
