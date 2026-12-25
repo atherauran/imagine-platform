@@ -152,18 +152,6 @@ export const normalize = (match: string) =>
     .toUpperCase()
     .replace(/^0*(\d+)$/, 'Q$1')
     .replace(/^([QP])0*(\d+)$/, '$1$2')
-export function recentScoutedMatches(rows: Item<'scout'>[], limit = 6) {
-  const groups = new Map<string, Item<'scout'>[]>()
-  for (const row of [...rows].sort(
-    (a, b) => b.created.localeCompare(a.created) || b.updated.localeCompare(a.updated),
-  )) {
-    const key = row.data.event + ':' + normalize(row.data.match)
-    const group = groups.get(key)
-    if (group) group.push(row)
-    else groups.set(key, [row])
-  }
-  return [...groups.values()].slice(0, limit).flat()
-}
 export const weights = {
   hive: 45,
   auto: 20,

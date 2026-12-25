@@ -54,6 +54,7 @@ try {
   await page.goto('http://127.0.0.1:4173/scouting')
   const rows = page.locator('.observations tbody tr')
   await rows.first().waitFor()
+  // Keep every observation, but cap the scrollable area at around six rows.
   assert.deepEqual(await rows.locator('td:first-child').allTextContents(), [
     'Q8',
     'Q8',
@@ -62,12 +63,28 @@ try {
     'Q5',
     'Q4',
     'Q3',
+    'Q2',
+    'Q1',
   ])
-  assert.equal(await page.locator('.observations').evaluate((el) => getComputedStyle(el).maxHeight), 'none')
+  const area = page.locator('.observations')
+  assert.equal(await area.evaluate((el) => getComputedStyle(el).maxHeight), '290px')
+  const size = await area.evaluate((el) => ({
+    height: el.clientHeight,
+    scrollHeight: el.scrollHeight,
+    header: el.querySelector('thead').getBoundingClientRect().height,
+    rows: Array.from(el.querySelectorAll('tbody tr'))
+      .slice(0, 6)
+      .reduce((n, r) => n + r.getBoundingClientRect().height, 0),
+  }))
+  assert.ok(Math.abs(size.height - size.header - size.rows) < 9, JSON.stringify(size))
+  assert.ok(size.scrollHeight > size.height)
+  await rows.last().scrollIntoViewIfNeeded()
+  assert.ok(await area.evaluate((el) => el.scrollTop > 0))
   await page.getByPlaceholder('Search team or match…').fill('Q1')
   assert.deepEqual(await rows.locator('td:first-child').allTextContents(), ['Q1'])
+  assert.ok(await area.evaluate((el) => el.clientHeight < 290 && el.scrollHeight === el.clientHeight))
   await page.getByPlaceholder('Search team or match…').fill('')
-  assert.equal(await rows.count(), 7)
+  assert.equal(await rows.count(), 9)
   await page.getByRole('button', { name: 'Partner selection', exact: true }).click()
   await page.getByText('Scouting rankings', { exact: true }).waitFor()
   await page.getByText('Ranking weights', { exact: true }).click()
@@ -78,7 +95,7 @@ try {
   await page.getByRole('option', { name: '12345', exact: true }).click()
   assert.equal(await page.locator('table').last().locator('tbody tr').count(), 6)
   assert.deepEqual(errors, [])
-  console.log('Recent matches, older search, rankings, weights and partner comparison passed.')
+  console.log('Six-row scroll area, search, rankings, weights and partner comparison passed.')
 } finally {
   await browser.close()
 }
