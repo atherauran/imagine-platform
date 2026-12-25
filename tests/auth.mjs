@@ -126,6 +126,7 @@ try {
   await page.getByText('Invalid password').waitFor()
   assert.equal(await page.getByRole('button', { name: 'Sign in' }).isEnabled(), true)
   rejectLogin = false
+  await page.setViewportSize({ width: 390, height: 844 })
   workspaceCheck = Promise.withResolvers()
   await Promise.all([page.waitForRequest('**/api/workspace/sync?**'), button('Sign in')])
   assert.equal(await page.getByRole('button', { name: 'Sign in' }).isDisabled(), true)
@@ -135,6 +136,10 @@ try {
   assert.equal(
     await page.locator('.workspace-reveal').evaluate((el) => getComputedStyle(el).animationDuration),
     '0.52s',
+  )
+  assert.equal(
+    await page.locator('.workspace-reveal').evaluate((el) => getComputedStyle(el).animationTimingFunction),
+    'cubic-bezier(0.55, 0, 0.45, 1)',
   )
   await page.waitForFunction(
     () => getComputedStyle(document.querySelector('.workspace-reveal')).clipPath === 'none',
