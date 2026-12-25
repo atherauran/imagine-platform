@@ -414,13 +414,31 @@ export function Multi({
   value,
   options,
   change,
+  selectAll = false,
 }: {
   value: string[]
   options: [string, string][]
   change: (s: string[]) => void
+  selectAll?: boolean
 }) {
+  const { t } = useI()
+  const ids = options.map(([id]) => id)
+  const everyone = ids.length > 0 && ids.every((id) => value.includes(id))
   return (
     <div className="row">
+      {selectAll && ids.length > 0 && (
+        <button
+          type="button"
+          className="chip"
+          aria-pressed={everyone}
+          onClick={() =>
+            change(everyone ? value.filter((id) => !ids.includes(id)) : [...new Set([...value, ...ids])])
+          }
+        >
+          {everyone && <Check />}
+          {t('Everyone', '所有人')}
+        </button>
+      )}
       {options.map(([id, label]) => (
         <button
           key={id}
@@ -605,7 +623,7 @@ export function TaskLine({ row, compact = false }: { row: Item<'task'>; compact?
   return (
     <>
       <div
-        className={'taskline ' + d.status}
+        className={'taskline ' + d.status + (compact ? '' : ' detailed')}
         onClick={(e) => {
           if (!(e.target as Element).closest('button')) edit(row)
         }}
@@ -621,19 +639,20 @@ export function TaskLine({ row, compact = false }: { row: Item<'task'>; compact?
         <button className="plain hit" onClick={() => edit(row)}>
           {d.title}
         </button>
-        {!compact && (
-          <>
-            <span className="avatars">
-              {d.people.map((p) => (
+        <div className="task-meta">
+          {!compact && <span className={'tag ' + d.status}>{statusLabels(t)[d.status as Status]}</span>}
+          <span className={'due ' + (!done && diff <= 0 ? 'soon' : '')}>
+            {diff === 0 ? t('Today', '今天') : diff === 1 ? t('Tomorrow', '明天') : date(d.due)}
+          </span>
+          {!compact && d.people.length > 0 && (
+            <span className="avatars" title={d.people.map((p) => name(p)).join(', ')}>
+              {d.people.slice(0, 3).map((p) => (
                 <Avatar key={p} id={p} name={name(p)} />
               ))}
+              {d.people.length > 3 && <span className="avatar-count">+{d.people.length - 3}</span>}
             </span>
-            <span className={'tag ' + d.status}>{statusLabels(t)[d.status as Status]}</span>
-          </>
-        )}
-        <span className={'due ' + (!done && diff <= 0 ? 'soon' : '')}>
-          {diff === 0 ? t('Today', '今天') : diff === 1 ? t('Tomorrow', '明天') : date(d.due)}
-        </span>
+          )}
+        </div>
       </div>
       {error && (
         <p className="error" role="alert">

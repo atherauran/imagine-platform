@@ -111,6 +111,7 @@ export function Editor({ spec }: { spec: Edit & { onSaved?: (id: string) => void
       {l}
       <Multi
         value={data[k]}
+        selectAll={kind === 'task'}
         options={members
           .filter((m) => m.status === 'active' && !(kind === 'log' && m.id === (row?.author ?? me.id)))
           .map((m) => [m.id, m.name])}

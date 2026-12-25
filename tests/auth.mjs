@@ -25,6 +25,17 @@ try {
     }),
   )
   const changed = '2026-12-01T10:00:00.000Z'
+  const teammates = ['Mia', 'Eric', 'Leo', 'Cindy'].map((name) => ({
+    id: crypto.randomUUID(),
+    name,
+    status: 'active',
+    role: 'member',
+  }))
+  const pendingMember = { id: crypto.randomUUID(), name: 'Pending member', status: 'pending', role: 'member' }
+  const tomorrow = new Date()
+  tomorrow.setDate(tomorrow.getDate() + 1)
+  const due = tomorrow.toLocaleDateString('en-CA')
+  const createdTasks = []
   await page.route('**/api/workspace/**', async (route) => {
     const req = route.request()
     const url = new URL(req.url())
@@ -53,12 +64,28 @@ try {
       return route.fulfill({ status: 204 })
     }
     if (path === 'events') return route.fulfill({ contentType: 'text/event-stream', body: ': connected\n\n' })
+    if (path === 'records' && req.method() === 'POST') {
+      const { kind, data } = req.postDataJSON()
+      assert.equal(kind, 'task')
+      const item = {
+        id: crypto.randomUUID(),
+        kind,
+        data,
+        version: 1,
+        author: id,
+        editor: id,
+        created: changed,
+        updated: changed,
+      }
+      createdTasks.push(item)
+      return send(item)
+    }
     if (path === 'sync') {
       const after = url.searchParams.get('after')
       cursors.push(after)
       await workspaceCheck?.promise
       return send({
-        members: [{ id, name, status, role: 'admin' }],
+        members: [{ id, name, status, role: 'admin' }, ...teammates, pendingMember],
         cursor: status === 'pending' ? '0' : '1',
         more: false,
         rows:
@@ -73,6 +100,16 @@ try {
                   created: changed,
                   updated: changed,
                   data: { title: 'Cached task', status: 'todo', due: '', people: [id] },
+                },
+                {
+                  id: crypto.randomUUID(),
+                  kind: 'task',
+                  version: 1,
+                  author: id,
+                  editor: id,
+                  created: changed,
+                  updated: changed,
+                  data: { title: 'Unassigned task', status: 'todo', due, people: [] },
                 },
               ]
             : [],
@@ -223,6 +260,53 @@ try {
   assert.equal(await trigger.getAttribute('aria-expanded'), 'false')
   await mobileLog.getByRole('button', { name: 'Close', exact: true }).tap()
   await mobileLog.waitFor({ state: 'detached' })
+  await page.setViewportSize({ width: 1280, height: 860 })
+  await page.locator('.top nav').getByRole('link', { name: 'Tasks & Notes' }).click()
+  const unassigned = page.locator('.taskline.detailed').filter({ hasText: 'Unassigned task' })
+  await unassigned.waitFor()
+  for (const width of [390, 320, 760]) {
+    await page.setViewportSize({ width, height: 844 })
+    assert.equal(await unassigned.locator('.avatars').count(), 0)
+    const title = await unassigned.locator('.hit').boundingBox()
+    const badge = await unassigned.locator('.tag').boundingBox()
+    const deadline = await unassigned.locator('.due').boundingBox()
+    assert.ok(Math.abs(title.x - badge.x) < 2, 'Metadata aligns under title at ' + width)
+    assert.ok(badge.y >= title.y + title.height - 2, 'Metadata is below title')
+    assert.ok(Math.abs(badge.y + badge.height / 2 - deadline.y - deadline.height / 2) < 2)
+    assert.ok(deadline.x - badge.x - badge.width < 12, 'Due date sits next to status')
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  if (process.env.TASK_SCREENSHOT)
+    await page.screenshot({ path: process.env.TASK_SCREENSHOT + '-before.png' })
+  await page.getByRole('button', { name: 'New task', exact: true }).tap()
+  const taskForm = page.locator('dialog[open]')
+  const everyone = taskForm.getByRole('button', { name: 'Everyone', exact: true })
+  await everyone.tap()
+  assert.equal(await everyone.getAttribute('aria-pressed'), 'true')
+  for (const person of ['Alex', ...teammates.map((m) => m.name)])
+    assert.equal(
+      await taskForm.getByRole('button', { name: person, exact: true }).getAttribute('aria-pressed'),
+      'true',
+    )
+  assert.equal(await taskForm.getByRole('button', { name: 'Pending member', exact: true }).count(), 0)
+  await taskForm.getByRole('button', { name: 'Mia', exact: true }).tap()
+  assert.equal(await everyone.getAttribute('aria-pressed'), 'false')
+  await everyone.tap()
+  await everyone.tap()
+  assert.equal(await everyone.getAttribute('aria-pressed'), 'false')
+  assert.equal(await taskForm.locator('.chip[aria-pressed="true"]').count(), 0)
+  await everyone.tap()
+  await taskForm.getByLabel('Title').fill('Team review')
+  if (process.env.TASK_SCREENSHOT) await page.screenshot({ path: process.env.TASK_SCREENSHOT + '-form.png' })
+  await taskForm.getByRole('button', { name: 'Save', exact: true }).tap()
+  await taskForm.waitFor({ state: 'detached' })
+  assert.deepEqual(new Set(createdTasks[0].data.people), new Set([id, ...teammates.map((m) => m.id)]))
+  const assigned = page.locator('.taskline.detailed').filter({ hasText: 'Team review' })
+  await assigned.waitFor()
+  assert.equal(await assigned.locator('.avatars .avatar').count(), 3)
+  assert.equal(await assigned.locator('.avatar-count').innerText(), '+2')
+  assert.ok(await assigned.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+  if (process.env.TASK_SCREENSHOT) await page.screenshot({ path: process.env.TASK_SCREENSHOT + '-after.png' })
   await page.setViewportSize({ width: 1280, height: 860 })
   await page.locator('.top nav').getByRole('link', { name: 'Engineering' }).click()
   await button('New entry')

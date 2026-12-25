@@ -631,6 +631,21 @@ button.announcement:hover:not(:disabled) {
   text-decoration: line-through;
   color: var(--muted);
 }
+.task-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.task-meta .avatars {
+  order: -1;
+  align-items: center;
+}
+.avatar-count {
+  font-size: 12px;
+  color: var(--muted);
+  margin-left: 3px;
+  white-space: nowrap;
+}
 .taskline .due {
   min-width: 77px;
   text-align: right;
@@ -1272,18 +1287,45 @@ textarea {
     gap: 4px;
     flex-wrap: wrap;
   }
-  .taskline .avatars {
-    margin: 0 5px;
+  .taskline.detailed {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: 0 4px;
   }
-  .taskline:has(.tag) .hit {
-    min-width: calc(100% - 48px);
+  .taskline.detailed .hit {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    padding-block: 6px;
   }
-  .taskline .due {
-    min-width: 60px;
+  .taskline.detailed .task-meta {
+    grid-column: 2;
+    flex-wrap: wrap;
+    gap: 6px 9px;
+    padding-bottom: 2px;
+  }
+  .taskline.detailed .tag {
+    min-height: 23px;
+    padding: 3px 7px;
+    font-size: 12px;
+  }
+  .taskline.detailed .due {
+    min-width: 0;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .taskline.detailed .due:empty {
+    display: none;
+  }
+  .taskline.detailed .avatars {
+    order: 1;
+    margin: 0 0 0 auto;
+    padding-left: 6px;
+  }
+  .taskline:not(.detailed) .task-meta {
     margin-left: auto;
   }
-  .taskline .avatars {
-    margin-left: 44px;
+  .taskline:not(.detailed) .due {
+    min-width: 60px;
   }
   .tabs {
     --tab-gutter: 8px;
