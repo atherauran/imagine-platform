@@ -1,12 +1,21 @@
-import { defineConfig, type ViteDevServer } from 'vite'
+import { defineConfig, type ProxyOptions, type ViteDevServer } from 'vite'
 import react from '@vitejs/plugin-react'
 import { onRequestGet } from './functions/api/ftc.ts'
 
 const proxyKey = process.env.IMAGINE_DEV_PROXY_KEY
-const proxy = {
+const proxy: Record<string, ProxyOptions> = {
   '/api/workspace': {
     target: proxyKey ? 'http://127.0.0.1:17827' : 'http://127.0.0.1:17826',
     headers: proxyKey ? { 'X-Imagine-Proxy-Key': proxyKey, 'X-Imagine-Client-IP': 'local-dev' } : undefined,
+    configure(proxy) {
+      proxy.on('proxyRes', (response) => {
+        const cookies = response.headers['set-cookie']
+        if (cookies)
+          response.headers['set-cookie'] = cookies.map((cookie) =>
+            cookie.startsWith('imagine_session=') ? cookie.replace(/;\s*Secure(?=;|$)/i, '') : cookie,
+          )
+      })
+    },
   },
 }
 const api = (server: Pick<ViteDevServer, 'middlewares'>) => {

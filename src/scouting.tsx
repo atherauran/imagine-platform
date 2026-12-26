@@ -23,7 +23,7 @@ export function Scouting() {
   const { code, events, remember } = useScoutingEvent(params.get('event'))
   const tabs: [string, string][] = [
     ['matches', t('Matches', '比赛')],
-    ['pits', t('Pit profiles', '维修区档案')],
+    ['pits', t('Pit profiles', 'Pit区档案')],
     ['rank', t('Partner selection', '伙伴选择')],
     ['strategy', t('Strategy', '策略沙盘')],
   ]

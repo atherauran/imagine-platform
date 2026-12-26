@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type CSSProperties } from 'react'
+import { lazy, Suspense, useState, useEffect, useRef, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, Navigate } from 'react-router-dom'
 import {
@@ -6,6 +6,7 @@ import {
   NotebookText,
   ListChecks,
   Timer,
+  Route as RouteIcon,
   ScanLine,
   Trophy,
   Settings2,
@@ -30,6 +31,8 @@ import { Editor } from './editor'
 import { Avatar, PanelClosing, useTabIndicator } from './ui'
 import { CommandPalette } from './commands'
 
+const Auto = lazy(() => import('./auto').then(({ Auto }) => ({ default: Auto })))
+
 function Shell() {
   const { t } = useI(),
     { open, close, finishClose, me, admin, panels, error, sync } = useApp(),
@@ -44,6 +47,7 @@ function Shell() {
     { path: '/engineering', icon: NotebookText, label: t('Engineering', '工程日志'), view: Engineering },
     { path: '/tasks', icon: ListChecks, label: t('Tasks & Notes', '任务与备忘'), view: Tasks },
     { path: '/practice', icon: Timer, label: t('Practice', '训练'), view: Practice },
+    { path: '/auto', icon: RouteIcon, label: t('Auto', '自动路线'), view: Auto },
     { path: '/scouting', icon: ScanLine, label: t('Scouting', '侦察'), view: Scouting },
     { path: '/competitions', icon: Trophy, label: t('Competitions', '赛事'), view: Competitions },
   ]
@@ -191,7 +195,15 @@ function Shell() {
           )}
           <Routes>
             {nav.map(({ path, view: View }) => (
-              <Route path={path} key={path} element={<View />} />
+              <Route
+                path={path}
+                key={path}
+                element={
+                  <Suspense fallback={null}>
+                    <View />
+                  </Suspense>
+                }
+              />
             ))}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

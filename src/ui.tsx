@@ -38,7 +38,7 @@ export function labels(t: (a: string, b: string) => string): Record<Kind, string
     setup: t('Robot setup', '机器人配置'),
     result: t('Result', '成绩'),
     scout: t('Match observation', '比赛记录'),
-    pit: t('Pit profile', '维修区档案'),
+    pit: t('Pit profile', 'Pit区档案'),
     event: t('Event', '赛事'),
   }
 }
