@@ -808,8 +808,7 @@ function Planner({ storage }: { storage: string }) {
                     <MapPin />
                     {t('Start', '起点')}
                     <span className="spacer" />
-                    {Number((plan.start.x * scale).toFixed(1))}, {Number((plan.start.y * scale).toFixed(1))}　
-                    {Number(plan.start.heading.toFixed(1))}°
+                    {`${Number((plan.start.x * scale).toFixed(1))}, ${Number((plan.start.y * scale).toFixed(1))}　${Number(plan.start.heading.toFixed(1))}°`}
                   </button>
                   {frames.map(({ step: s, index: i, to, from }) => {
                     const start = sections.findLast((n) => n <= i)
