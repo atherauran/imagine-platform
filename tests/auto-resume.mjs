@@ -128,7 +128,7 @@ try {
   await p.getByRole('button', { name: 'Sequence', exact: true }).waitFor()
   await click('Sequence')
   console.log('Route history and editor shortcut isolation passed')
-  await click('Save as')
+  await click('Duplicate auto')
   await p.locator('dialog input').fill('TEST_ALT')
   await p.locator('dialog footer button').click()
   await loaded('TEST_ALT')

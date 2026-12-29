@@ -3,6 +3,9 @@ import {
   actions,
   pose,
   poseFile,
+  samePose,
+  sharedClass,
+  sharedPrefix,
   initial,
   type Plan,
   type Point,
@@ -23,18 +26,19 @@ export function className(filename: string) {
     name === '_' ||
     importedNames.has(name) ||
     name === 'Math' ||
-    name === 'Override'
+    name === 'Override' ||
+    name === sharedClass
   )
     return null
   return name
 }
 
 export type Sources = { source: string; poses: string }
-export type Program = Sources & { name: string; shared: string }
+export type Program = Sources & { name: string; shared: string; library?: string; libraryClass?: string }
 const clean = (s: string) => s.replaceAll('\r\n', '\n')
 export const mask = (s: string) =>
   s.replace(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|"(?:\\.|[^"\\])*"/g, (m) => ' '.repeat(m.length))
-export function readPoints(source: string) {
+export function readPoints(source: string, library = '', libraryClass = sharedClass) {
   const points = new Map<string, Pose>()
   for (const match of mask(source).matchAll(
     /\bPose\s+(\w+)\s*=\s*new\s+Pose\(\s*([\d.-]+)\s*,\s*([\d.-]+)\s*(?:,\s*Math\.toRadians\(\s*([\d.-]+)\s*\)\s*)?\)\s*;/g,
@@ -43,12 +47,97 @@ export function readPoints(source: string) {
     if ([+x, +y, Number(h ?? 0)].every(Number.isFinite))
       points.set(key, { x: +x, y: +y, heading: Number(h ?? 0) })
   }
+  const shared = library ? libraryPoints(library, libraryClass) : new Map<string, Pose>()
+  for (const [, key, ref] of mask(source).matchAll(/\bPose\s+(\w+)\s*=\s*(\w+\.\w+)\s*;/g)) {
+    const p = shared.get(ref)
+    if (p) points.set(key, p)
+  }
   return points
 }
 
+export function libraryPoints(source: string, libraryClass = sharedClass) {
+  const points = readPoints(source)
+  const result = new Map<string, Pose>()
+  for (const [, modifiers, name] of mask(source).matchAll(
+    /\b((?:(?:public|static|final)\s+)+)Pose\s+(\w+)\s*=/g,
+  )) {
+    if (!modifiers.includes('public') || !modifiers.includes('static')) continue
+    const p = points.get(name)
+    const ref = libraryClass + '.' + name
+    if (p) result.set(ref, { ...p, shared: ref })
+  }
+  return result
+}
+
+export function lookupPose(points: Map<string, Pose>, ref: string, doc: Program) {
+  const cls = doc.libraryClass ?? sharedClass
+  const shared = libraryPoints(doc.library ?? '', cls)
+  const key = ref.startsWith(sharedPrefix) ? ref.slice(sharedPrefix.length) : ref
+  if (shared.has(key)) return shared.get(key)
+  if (
+    !ref.includes('.') &&
+    shared.has(cls + '.' + ref) &&
+    (doc.source.includes('import static ' + sharedPrefix + cls + '.*;') ||
+      doc.source.includes('import static ' + sharedPrefix + cls + '.' + ref + ';')) &&
+    !readPoints(doc.poses + '\n' + doc.source).has(ref)
+  )
+    return shared.get(cls + '.' + ref)
+  return points.get(ref.split('.').at(-1)!)
+}
+
+function declaresClass(source: string, name: string) {
+  return new RegExp('\\bclass\\s+' + name + '\\b').test(mask(source))
+}
+
+export function sharedPosesSource(
+  source: string,
+  name: string,
+  p: Pose,
+  existing: boolean,
+  libraryClass = sharedClass,
+) {
+  if (!(existing ? /^[A-Za-z_]\w*$/ : /^[A-Z][A-Z0-9_]*$/).test(name)) throw Error('Invalid shared pose name')
+  const declaration = 'public static final Pose ' + name + ' = ' + pose(p) + ';'
+  const points = libraryPoints(source, libraryClass)
+  if (existing !== points.has(libraryClass + '.' + name)) throw Error('Shared pose name conflict')
+  if (!source) return poseFile('', [declaration], libraryClass)
+  if (!declaresClass(source, libraryClass)) throw Error('Shared pose file conflict')
+  if (existing) {
+    const match = new RegExp(
+      '(\\b(?:(?:public|static|final)\\s+)+Pose\\s+' + name + '\\s*=\\s*)new\\s+Pose\\s*\\([^;]+;',
+    ).exec(mask(source))
+    if (!match) throw Error('Shared pose definition conflict')
+    const from = match.index + match[1].length
+    return source.slice(0, from) + pose(p) + ';' + source.slice(match.index + match[0].length)
+  }
+  if (new RegExp('\\b' + name + '\\b').test(mask(source))) throw Error('Shared pose name conflict')
+  const end = mask(source).lastIndexOf('}')
+  if (end < 0) throw Error('Shared pose file conflict')
+  const nl = source.includes('\r\n') ? '\r\n' : '\n'
+  return source.slice(0, end) + '    ' + declaration + nl + source.slice(end)
+}
+
+export function duplicateProgram(files: Sources, oldName: string, newName: string): Sources {
+  function rename(text: string) {
+    const changes = [...mask(text).matchAll(/\b[A-Za-z_]\w*\b/g)].filter(
+      (m) => m[0] === oldName || m[0] === oldName + 'Poses',
+    )
+    for (const m of changes.reverse())
+      text = text.slice(0, m.index) + newName + m[0].slice(oldName.length) + text.slice(m.index + m[0].length)
+    return text
+  }
+  const source = rename(files.source)
+  if (!new RegExp('\\bclass\\s+' + newName + '\\b').test(mask(source)))
+    throw Error('Program class does not match its file name')
+  return {
+    source: source.replace(/(@Autonomous\s*\([^)]*?\bname\s*=\s*)"[^"]*"/, '$1"' + newName + '"'),
+    poses: rename(files.poses),
+  }
+}
+
 // Only use the full sequence editor if both files can be regenerated losslessly.
-export function readPlan({ source, poses, name }: Program): Plan | null {
-  const points = readPoints(poses),
+export function readPlan({ source, poses, name, library, libraryClass }: Program): Plan | null {
+  const points = readPoints(poses, library, libraryClass),
     start = points.get('START')
   if (
     !start ||
@@ -120,10 +209,14 @@ export function readPlan({ source, poses, name }: Program): Plan | null {
 type Ref = { key: string; from: number; to: number; point: Point }
 export function mapProgram(doc: Program) {
   const code = mask(doc.source),
-    points = readPoints(doc.shared + '\n' + doc.poses + '\n' + doc.source)
+    points = readPoints(
+      doc.shared + '\n' + (doc.library ?? '') + '\n' + doc.poses + '\n' + doc.source,
+      doc.library,
+      doc.libraryClass,
+    )
   const refs: Ref[] = []
   function resolve(key: string, from: number, heading: boolean) {
-    const point = points.get(key.split('.').at(-1)!)
+    const point = lookupPose(points, key, doc)
     if (!point) return
     refs.push({ key, from, to: from + key.length, point: heading ? point : { x: point.x, y: point.y } })
     return { ...point }
@@ -167,7 +260,11 @@ export function patchProgram(doc: Program, plan: Plan): Sources {
   for (let i = map.refs.length - 1; i >= 0; i--) {
     const ref = map.refs[i],
       p = values[i]
-    if (pose(ref.point) === pose(p)) continue
+    if (samePose(ref.point, p)) continue
+    if ('shared' in p && p.shared) {
+      source = source.slice(0, ref.from) + sharedPrefix + p.shared + source.slice(ref.to)
+      continue
+    }
     const key = 'POINT_' + i
     const declaration = 'public static final Pose ' + key + ' = ' + pose(p) + ';'
     if (ref.key === prefix + key) {
@@ -192,7 +289,14 @@ export function patchProgram(doc: Program, plan: Plan): Sources {
 }
 
 type Dir = FileSystemDirectoryHandle
-export type Project = { root: Dir; auto: Dir; constants: Dir; names: string[] }
+export type Project = {
+  root: Dir
+  auto: Dir
+  constants: Dir
+  names: string[]
+  library?: string
+  libraryClass?: string
+}
 export async function scan(root: Dir): Promise<Project> {
   let dir = root
   if (dir.name !== 'TeamCode') dir = await dir.getDirectoryHandle('TeamCode')
@@ -203,7 +307,35 @@ export async function scan(root: Dir): Promise<Project> {
   const names: string[] = []
   for await (const entry of auto.values())
     if (entry.kind === 'file' && entry.name.endsWith('.java')) names.push(entry.name.slice(0, -5))
-  return { root, auto, constants, names: names.sort() }
+  const library = await findPoseLibrary(constants, auto, names)
+  return { root, auto, constants, names: names.sort(), ...library }
+}
+
+async function findPoseLibrary(constants: Dir, auto: Dir, names: string[]) {
+  const candidates: { libraryClass: string; library: string }[] = []
+  for await (const entry of constants.values()) {
+    if (entry.kind !== 'file' || !entry.name.endsWith('.java')) continue
+    const cls = entry.name.slice(0, -5)
+    if (!/^[A-Za-z_]\w*$/.test(cls) || names.some((name) => cls === name + 'Poses')) continue
+    const source = await read(constants, entry.name)
+    if (declaresClass(source, cls) && (cls === sharedClass || libraryPoints(source, cls).size))
+      candidates.push({ libraryClass: cls, library: source })
+  }
+  const preferred =
+    candidates.find((c) => c.libraryClass === sharedClass) ??
+    candidates.find((c) => c.libraryClass === 'AutoConstRed') ??
+    candidates
+      .filter((c) => /auto/i.test(c.libraryClass))
+      .sort((a, b) => a.libraryClass.localeCompare(b.libraryClass))[0]
+  if (preferred) return preferred
+  for (const name of names) {
+    const source = mask(await read(auto, name + '.java'))
+    const imported = candidates.find((c) =>
+      source.includes('import static ' + sharedPrefix + c.libraryClass + '.'),
+    )
+    if (imported) return imported
+  }
+  return { libraryClass: sharedClass, library: await read(constants, sharedClass + '.java') }
 }
 async function read(dir: Dir, file: string) {
   try {
@@ -214,12 +346,13 @@ async function read(dir: Dir, file: string) {
   }
 }
 export async function loadProgram(project: Project, name: string): Promise<Program> {
-  const [source, poses, shared] = await Promise.all([
+  const [source, poses, shared, library] = await Promise.all([
     read(project.auto, name + '.java'),
     read(project.constants, name + 'Poses.java'),
     read(project.constants, 'AutoConstRed.java'),
+    read(project.constants, (project.libraryClass ?? sharedClass) + '.java'),
   ])
-  return { name, source, poses, shared }
+  return { name, source, poses, shared, library, libraryClass: project.libraryClass ?? sharedClass }
 }
 async function write(dir: Dir, file: string, content: string) {
   const stream = await (await dir.getFileHandle(file, { create: true })).createWritable()
@@ -227,10 +360,22 @@ async function write(dir: Dir, file: string, content: string) {
   await stream.close()
 }
 
+export async function saveSharedPoses(project: Project, next: string) {
+  const filename = (project.libraryClass ?? sharedClass) + '.java'
+  if ((await read(project.constants, filename)) !== (project.library ?? '')) return false
+  await write(project.constants, filename, next)
+  return true
+}
+
 export async function commit(project: Project, before: Program, next: Sources) {
   const { name } = before
   const disk = await loadProgram(project, name)
-  if (disk.source !== before.source || disk.poses !== before.poses || disk.shared !== before.shared)
+  if (
+    disk.source !== before.source ||
+    disk.poses !== before.poses ||
+    disk.shared !== before.shared ||
+    (disk.library ?? '') !== (before.library ?? '')
+  )
     return false
   const poseName = name + 'Poses.java'
   const changed = next.poses !== before.poses

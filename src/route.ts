@@ -1,6 +1,6 @@
 import type { JavaBinding, JavaSequence } from './autoSequence.ts'
 export type Point = { x: number; y: number }
-export type Pose = Point & { heading: number }
+export type Pose = Point & { heading: number; shared?: string }
 export type Drive = {
   kind: 'drive'
   name?: string
@@ -52,7 +52,7 @@ export function addStep(plan: Plan, kind: Step['kind']): Step {
     case 'drive':
       return {
         kind,
-        end: { ...start, x: round(start.x + (start.x > size / 2 ? -24 : 24)) },
+        end: { x: round(start.x + (start.x > size / 2 ? -24 : 24)), y: start.y, heading: start.heading },
         controls: [],
         deadline: 2000,
         power: 1,
@@ -134,12 +134,17 @@ const wait = (ms: number) => `new WaitCommand(${ms})`
 export const pose = (p: Point) =>
   `new Pose(${round(p.x)}, ${round(p.y)}${'heading' in p ? `, Math.toRadians(${round(Number(p.heading))})` : ''})`
 
-export function poseFile(name: string, fields: string[]) {
+export const sharedClass = 'AutoConstants'
+export const sharedPrefix = 'org.firstinspires.ftc.teamcode.constants.'
+export const poseValue = (p: Point) => ('shared' in p && p.shared ? p.shared : pose(p))
+export const samePose = (a: Point, b: Point) => poseValue(a) === poseValue(b)
+
+export function poseFile(name: string, fields: string[], className = name + 'Poses') {
   return `package org.firstinspires.ftc.teamcode.constants;
 
 import com.pedropathing.geometry.Pose;
 
-public final class ${name}Poses {
+public final class ${className} {
     ${fields.join('\n    ')}
 }
 `
@@ -186,7 +191,7 @@ export function driveComment(name: string | undefined, indent: string) {
 }
 
 export function generate(plan: Plan, name: string) {
-  const fields = [`public static final Pose START = ${pose(plan.start)};`]
+  const fields = [`public static final Pose START = ${poseValue(plan.start)};`]
   const commands = plan.steps.flatMap((s, i) => {
     const heading = sectionComment(s.section, '\n                    ')
     if (s.kind !== 'drive') {
@@ -196,7 +201,7 @@ export function generate(plan: Plan, name: string) {
     }
     const points = [...s.controls, s.end].map((p, j) => {
       const key = `PATH_${i + 1}_${p === s.end ? 'END' : 'C' + (j + 1)}`
-      fields.push(`public static final Pose ${key} = ${pose(p)};`)
+      fields.push(`public static final Pose ${key} = ${poseValue(p)};`)
       return key
     })
     const drive = `new DriveCurrentToPoint(follower, ${points.join(', ')})${s.power === 1 ? '' : `.setMaxPower(${s.power})`}`

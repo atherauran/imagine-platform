@@ -18,12 +18,15 @@ import {
   SkipForward,
   RotateCcw,
   Settings2,
+  Link2,
+  Pencil,
   MapPin,
   Route,
   Crosshair,
   Timer,
 } from 'lucide-react'
-import { Page, Card, Tabs, Pick } from './ui'
+import { Page, Card, Tabs, Pick, Modal } from './ui'
+import { libraryPoints } from './autoFile'
 import { useI, useApp, persistent } from './store'
 import { Numeric, useAutoFile, useSession, type RobotSettings } from './autoControls'
 import {
@@ -83,13 +86,14 @@ function useRobot(storage: string, y: number, checkpoint: () => void) {
     t('Blue left', '蓝左'),
     t('Blue right', '蓝右'),
   ]
-  function xy(p: Point, change: (p: Point) => void, robotPosition = false) {
+  function xy(p: Point, change: (p: Point) => void, robotPosition = false, disabled = false) {
     return (['x', 'y'] as const).map((k) => (
       <Numeric
         key={k}
         label={k.toUpperCase() + ' (' + unit + ')'}
         value={p[k] * scale}
         precision={robotPosition ? 1 : undefined}
+        disabled={disabled}
         max={round(size * scale)}
         change={(n) =>
           change({ ...p, [k]: robotPosition ? roundCoordinate(clamp(n / scale)) : round(clamp(n / scale)) })
@@ -235,7 +239,29 @@ function Planner({ storage }: { storage: string }) {
   const state = useSession(storage)
   const [local, store] = persistent<Plan>(storage, initial)
   const sourceDraft = state.session.draft ?? local
-  const draft = useMemo(() => roundPlanCoordinates(sourceDraft), [sourceDraft])
+  const library = state.session.project?.library
+  const libraryClass = state.session.project?.libraryClass
+  const draft = useMemo(() => {
+    const points = libraryPoints(library ?? '', libraryClass)
+    function resolve(p: Pose): Pose {
+      const value = p.shared && points.get(p.shared)
+      const shared = value && { ...value, x: roundCoordinate(value.x), y: roundCoordinate(value.y) }
+      return shared && (p.x !== shared.x || p.y !== shared.y || p.heading !== shared.heading)
+        ? { ...shared, shared: p.shared }
+        : p
+    }
+    const start = resolve(sourceDraft.start)
+    const steps = sourceDraft.steps.map((s) => {
+      if (s.kind !== 'drive') return s
+      const end = resolve(s.end)
+      return end === s.end ? s : { ...s, end }
+    })
+    return roundPlanCoordinates(
+      start === sourceDraft.start && steps.every((s, i) => s === sourceDraft.steps[i])
+        ? sourceDraft
+        : { ...sourceDraft, start, steps },
+    )
+  }, [sourceDraft, library, libraryClass])
   const { past = [], future = [] } = state.session
   // One checkpoint per pointer gesture or focused numeric field.
   const group = useRef<'new' | 'recorded' | null>(null)
@@ -257,6 +283,10 @@ function Planner({ storage }: { storage: string }) {
     [selectedControl, pick] = useState(-1)
   const [collapsed, fold] = useState<number[]>([])
   const [panel, show] = useState('steps')
+  const [share, setShare] = useState<{ name: string; point: Pose; existing: boolean; index: number } | null>(
+    null,
+  )
+  const [shareError, setShareError] = useState('')
   const [cursor, seek] = useState<number | null>(null),
     [playing, play] = useState(false)
   const drag = useRef<{ index: number; control: number; dx: number; dy: number; rotate: boolean } | null>(
@@ -280,7 +310,15 @@ function Planner({ storage }: { storage: string }) {
   const plan = useMemo(() => autoAim(draft, goals, target, robot.zero), [draft, goals, target, robot.zero])
   useEffect(() => {
     if (state.session.draft && draft !== state.session.draft) state.update({ draft })
-    if (!state.session.doc) store(draft)
+    if (!state.session.doc) {
+      const localPose = ({ shared: _shared, ...p }: Pose) => p
+      const next = {
+        ...draft,
+        start: localPose(draft.start),
+        steps: draft.steps.map((s) => (s.kind === 'drive' ? { ...s, end: localPose(s.end) } : s)),
+      }
+      if (JSON.stringify(next) !== JSON.stringify(local)) store(next)
+    }
   }, [draft, state.session.draft, state.session.doc])
   const duration = preview.at(-1)?.to ?? 0
   const finished = cursor === duration
@@ -493,6 +531,7 @@ function Planner({ storage }: { storage: string }) {
     if (s && s.kind !== 'drive') return
     const p = s?.kind === 'drive' ? (s.controls[c] ?? s.end) : plan.start
     edit(i, c)
+    if ('shared' in p && p.shared) return
     group.current = 'new'
     drag.current = {
       index: i,
@@ -530,10 +569,91 @@ function Planner({ storage }: { storage: string }) {
     )
   }
   const editPose = !step || drive
+  const sharedName = control < 0 ? pose.shared : undefined
+  function openShare(existing: boolean) {
+    setShareError('')
+    setShare({ name: existing ? sharedName!.split('.').at(-1)! : '', point: { ...pose }, existing, index })
+  }
   const showRobot = cursor !== null || control < 0
   const poseIndex = plan.steps.slice(0, index + 1).findLastIndex((v) => v.kind === 'drive')
   return (
     <Page title={t('Auto planner', '自动路线')} actions={file.controls}>
+      {share && (
+        <Modal
+          title={
+            share.existing ? t('Edit shared pose', '编辑共享点位') : t('New shared pose', '新建共享点位')
+          }
+          onClose={() => setShare(null)}
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault()
+              if (!share.existing && file.shared.has(file.libraryClass + '.' + share.name)) {
+                setShareError(t('This name is already used.', '该名称已存在。'))
+                return
+              }
+              const { name, point, existing, index } = share
+              if (!(await file.saveShared(name, point, existing))) {
+                setShareError(
+                  t(
+                    'Could not save. Check folder access or reopen the project.',
+                    '保存失败，请检查文件夹权限或重新打开项目。',
+                  ),
+                )
+                return
+              }
+              if (!existing) setPoint({ ...point, shared: file.libraryClass + '.' + name }, index, -1)
+              setShare(null)
+            }}
+          >
+            <div className="body stack">
+              <label className="field">
+                {t('Name', '名称')}
+                <input
+                  required
+                  autoFocus={!share.existing}
+                  readOnly={share.existing}
+                  pattern={share.existing ? undefined : '[A-Z][A-Z0-9_]*'}
+                  placeholder="RED_START"
+                  value={share.name}
+                  onChange={(e) =>
+                    setShare({ ...share, name: e.target.value.toUpperCase().replace(/ /g, '_') })
+                  }
+                />
+              </label>
+              <div className="autoFields sharedPoseFields">
+                {xy(share.point, (p) => setShare({ ...share, point: { ...share.point, ...p } }), true)}
+                <Numeric
+                  label={t('Heading (°)', '朝向 (°)')}
+                  value={share.point.heading}
+                  min={-360}
+                  max={360}
+                  precision={1}
+                  change={(heading) => setShare({ ...share, point: { ...share.point, heading } })}
+                />
+              </div>
+              <p className="muted">
+                <code>{file.libraryClass}.java</code>
+                <br />
+                {t(
+                  'Changes to shared poses apply to every route that uses them.',
+                  '共享点位的修改会应用到所有引用它的路线。',
+                )}
+              </p>
+              {shareError && (
+                <p className="error" role="alert">
+                  {shareError}
+                </p>
+              )}
+            </div>
+            <footer>
+              <button className="primary" disabled={file.busy}>
+                {share.existing ? t('Save changes', '保存修改') : t('Create pose', '创建点位')}
+              </button>
+            </footer>
+          </form>
+        </Modal>
+      )}
       {file.error && (
         <p className="error" role="alert">
           {file.error}
@@ -573,10 +693,12 @@ function Planner({ storage }: { storage: string }) {
             <image href="/auto/biobuzz-dark.webp" x="-1.25" y="-1.25" width="144" height="144" />
             <g pointerEvents="none" aria-label={t('Blocked at current heading', '当前朝向的禁行区域')}>
               <path
-                d={`M 0 0 H ${size} V ${size} H 0 Z` +
+                d={
+                  `M 0 0 H ${size} V ${size} H 0 Z` +
                   (hasClearance
                     ? ` M ${insetX} ${insetY} H ${size - insetX} V ${size - insetY} H ${insetX} Z`
-                    : '')}
+                    : '')
+                }
                 fill="#ff8177"
                 fillOpacity=".16"
                 fillRule="evenodd"
@@ -943,7 +1065,11 @@ function Planner({ storage }: { storage: string }) {
                               ) : s.kind === 'shoot' ? (
                                 (plan.steps[i] as typeof s).angle.toFixed(1) + '°'
                               ) : 'value' in s ? (
-                                s.kind === 'turret' ? s.value.toFixed(1) + '°' : s.value
+                                s.kind === 'turret' ? (
+                                  s.value.toFixed(1) + '°'
+                                ) : (
+                                  s.value
+                                )
                               ) : s.kind === 'java' ? (
                                 <span className="autoSnippet">{s.code}</span>
                               ) : (
@@ -1039,12 +1165,37 @@ function Planner({ storage }: { storage: string }) {
                 )}
                 {editPose && (
                   <>
+                    {control < 0 && file.shareAvailable && (
+                      <div className="row autoPoints sharedPoseBar">
+                        <Link2 />
+                        <Pick
+                          label={t('Pose', '点位')}
+                          value={sharedName ?? ''}
+                          options={[
+                            ['', t('Local pose', '独立点位')],
+                            ...Array.from(file.shared.keys(), (ref): [string, string] => [
+                              ref,
+                              ref.split('.').at(-1)!,
+                            ]),
+                          ]}
+                          change={(name) => {
+                            const shared = file.shared.get(name)
+                            setPoint(shared ? { ...shared, shared: name } : { shared: undefined })
+                          }}
+                        />
+                        <button className="link" onClick={() => openShare(!!sharedName)}>
+                          {sharedName ? <Pencil /> : <Plus />}
+                          {sharedName ? t('Edit shared', '编辑共享') : t('Save as shared', '保存为共享')}
+                        </button>
+                      </div>
+                    )}
                     <div className="autoFields">
-                      {xy(point, (p) => setPoint(p), true)}
+                      {xy(point, (p) => setPoint(p), true, !!sharedName)}
                       {control < 0 && (
                         <Numeric
                           label={t('Heading (°)', '朝向 (°)')}
                           value={pose.heading}
+                          disabled={!!sharedName}
                           precision={1}
                           max={360}
                           change={(heading) => setPoint({ heading })}

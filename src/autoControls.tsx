@@ -12,13 +12,17 @@ import {
   scan,
   loadProgram,
   commit,
+  duplicateProgram,
+  libraryPoints,
+  sharedPosesSource,
+  saveSharedPoses,
   type Project,
   type Program,
   type Sources,
 } from './autoFile'
 import type { Robot } from './field'
 import { importSequence, renderSequence } from './autoSequence'
-import { generate, initial, type Plan } from './route'
+import { generate, initial, sharedClass, type Plan, type Pose } from './route'
 const JavaEditor = lazy(() => import('./JavaEditor'))
 
 export function Numeric({
@@ -29,6 +33,7 @@ export function Numeric({
   max = 2147483647,
   integer = false,
   precision,
+  disabled = false,
 }: {
   label: string
   value: number
@@ -37,6 +42,7 @@ export function Numeric({
   max?: number
   integer?: boolean
   precision?: number
+  disabled?: boolean
 }) {
   const [draft, set] = useState<string>()
   return (
@@ -44,6 +50,7 @@ export function Numeric({
       {label}
       <input
         type="number"
+        disabled={disabled}
         min={min}
         max={max}
         step={integer ? 1 : 'any'}
@@ -264,6 +271,7 @@ export function useAutoFile(
     const next = await loadProgram(project, selected)
     if (!next.source)
       return report(t('File missing or empty. Refresh the project.', '文件不存在或为空，请刷新项目。'))
+    update({ project: { ...project, library: next.library, libraryClass: next.libraryClass } })
     open(next)
   }
   const [creating, create] = useState(false)
@@ -282,9 +290,13 @@ export function useAutoFile(
       const id = className(typed.endsWith('.java') ? typed : typed + '.java')
       if (!id) return report(t('Use a class name like RED_LEFT_4.', '请使用 RED_LEFT_4 这样的类名。'))
       before = await loadProgram(project, id)
+      if ((before.library ?? '') !== (project.library ?? ''))
+        return report(
+          t('Shared poses changed on disk. Reopen the project.', '共享点位已在外部修改，请重新打开项目。'),
+        )
       if (before.source || before.poses)
         return report(t('That program or pose file already exists.', '同名程序或点位文件已存在。'))
-      next = generate(plan, id)
+      next = doc ? duplicateProgram(files, doc.name, id) : generate(plan, id)
     }
     if (!next.source.trim() || (before.poses && !next.poses.trim()))
       return report(t('Cannot save an empty file.', '不能保存空文件。'))
@@ -297,10 +309,10 @@ export function useAutoFile(
       )
     create(false)
     const saved = { ...before, ...next }
-    if (raw) {
+    if (raw || (creating && doc)) {
       update({ doc: saved, raw: undefined })
       replace(readPlan(saved) ?? importSequence(saved) ?? mapProgram(saved)?.plan ?? initial)
-      show('java')
+      if (raw) show('java')
     } else update({ doc: saved })
     if (creating) update({ project: { ...project, names: [...project.names, before.name].sort() } })
   }
@@ -336,7 +348,7 @@ export function useAutoFile(
     <div className="row autoFiles">
       {creating && (
         <Modal
-          title={t('Save auto', '保存路线')}
+          title={doc ? t('Duplicate auto', '复制路线') : t('Save auto', '保存路线')}
           onClose={() => {
             create(false)
             report('')
@@ -362,7 +374,7 @@ export function useAutoFile(
               {className(typed.replace(/\.java$/, '') + '.java') && (
                 <div className="stack autoPaths">
                   <code>auto/{typed.replace(/\.java$/, '')}.java</code>
-                  <code>constants/{typed.replace(/\.java$/, '')}Poses.java</code>
+                  {(!doc || files.poses) && <code>constants/{typed.replace(/\.java$/, '')}Poses.java</code>}
                 </div>
               )}
               {error && (
@@ -374,7 +386,7 @@ export function useAutoFile(
             <footer>
               <button className="primary" disabled={busy}>
                 <Save />
-                {t('Save', '保存')}
+                {doc ? t('Duplicate', '复制') : t('Save', '保存')}
               </button>
             </footer>
           </form>
@@ -431,15 +443,15 @@ export function useAutoFile(
         <FilePlus2 />
         {t('New auto', '新建路线')}
       </button>
-      {doc && !native && !raw && (
+      {doc && (
         <button
-          className="icon"
-          disabled={busy}
+          disabled={busy || conflict || emptyCommand}
           onClick={startSaveAs}
-          title={t('Save as', '另存为')}
-          aria-label={t('Save as', '另存为')}
+          title={t('Duplicate auto', '复制路线')}
+          aria-label={t('Duplicate auto', '复制路线')}
         >
           <Copy />
+          {t('Duplicate', '复制')}
         </button>
       )}
       {project && (
@@ -510,7 +522,27 @@ export function useAutoFile(
       </div>
     </Card>
   )
+  async function saveShared(name: string, p: Pose, existing: boolean) {
+    if (!project || busy) return false
+    let success = false
+    await run(async () => {
+      const library = sharedPosesSource(project.library ?? '', name, p, existing, project.libraryClass)
+      if (!(await saveSharedPoses(project, library))) {
+        report(
+          t('Shared poses changed on disk. Reopen the project.', '共享点位已在外部修改，请重新打开项目。'),
+        )
+        return
+      }
+      update({ project: { ...project, library }, ...(doc && { doc: { ...doc, library } }) })
+      success = true
+    })
+    return success
+  }
   return {
+    shared: libraryPoints(project?.library ?? '', project?.libraryClass),
+    libraryClass: project?.libraryClass ?? sharedClass,
+    shareAvailable: !!project,
+    saveShared,
     controls,
     editor,
     error: creating

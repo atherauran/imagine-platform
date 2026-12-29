@@ -1,6 +1,6 @@
 import { parser } from '@lezer/java'
 import type { SyntaxNode } from '@lezer/common'
-import { mask, readPoints, type Program, type Sources } from './autoFile.ts'
+import { mask, readPoints, lookupPose, type Program, type Sources } from './autoFile.ts'
 import {
   actions,
   commandLines,
@@ -8,6 +8,8 @@ import {
   driveComment,
   pose,
   poseFile,
+  samePose,
+  sharedPrefix,
   type Command,
   type Plan,
   type Point,
@@ -83,9 +85,9 @@ export function importSequence(doc: Program): Plan | null {
   if (!stop || compact(textOf(source, stop)) !== 'newInstantCommand(this::stop)') return null
   const code = mask(source)
   const init = /setStartingPose\(\s*([\w.]+)\.copy\(\)/.exec(code)
-  const constants = doc.shared + '\n' + doc.poses + '\n' + source
-  const points = readPoints(constants)
-  const lookup = (name: string) => points.get(name.split('.').at(-1)!)
+  const constants = doc.shared + '\n' + (doc.library ?? '') + '\n' + doc.poses + '\n' + source
+  const points = readPoints(constants, doc.library, doc.libraryClass)
+  const lookup = (name: string) => lookupPose(points, name, doc)
   const start = init && lookup(init[1])
   if (!start) return null
   const waits = new Map<string, number>()
@@ -274,7 +276,8 @@ export function renderSequence(plan: Plan): Sources {
   const prefix = 'org.firstinspires.ftc.teamcode.constants.' + name + 'Poses.'
   let nextId = 0
   function reference(p: Point, old?: Point, ref?: string) {
-    if (ref && old && pose(p) === pose(old)) return ref
+    if (ref && old && samePose(p, old)) return ref
+    if ('shared' in p && p.shared) return sharedPrefix + p.shared
     if (
       ref?.startsWith(prefix) &&
       /^POINT_\d+$/.test(ref.slice(prefix.length)) &&
@@ -293,7 +296,7 @@ export function renderSequence(plan: Plan): Sources {
     fields.push('public static final Pose ' + key + ' = ' + pose(p) + ';')
     return prefix + key
   }
-  if (pose(start) !== pose(plan.start)) {
+  if (!samePose(start, plan.start)) {
     const m = /setStartingPose\(\s*([\w.]+)\.copy\(\)/.exec(mask(head))!
     const pos = m.index + m[0].lastIndexOf(m[1])
     head = head.slice(0, pos) + reference(plan.start, start, m[1]) + head.slice(pos + m[1].length)
