@@ -434,6 +434,16 @@
   flex: 1;
   min-width: 140px;
 }
+.sharedPoseBar .picker-menu {
+  top: auto;
+  bottom: calc(100% + 5px);
+  max-width: 100%;
+  transform-origin: bottom center;
+}
+.sharedPoseBar .picker-menu > button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .sharedPoseBar .link {
   white-space: nowrap;
 }
