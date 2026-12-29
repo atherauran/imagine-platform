@@ -26,7 +26,7 @@ import {
   Timer,
 } from 'lucide-react'
 import { Page, Card, Tabs, Pick, Modal } from './ui'
-import { libraryPoints } from './autoFile'
+import { sharedPoints } from './autoFile'
 import { useI, useApp, persistent } from './store'
 import { Numeric, useAutoFile, useSession, type RobotSettings } from './autoControls'
 import {
@@ -239,10 +239,9 @@ function Planner({ storage }: { storage: string }) {
   const state = useSession(storage)
   const [local, store] = persistent<Plan>(storage, initial)
   const sourceDraft = state.session.draft ?? local
-  const library = state.session.project?.library
-  const libraryClass = state.session.project?.libraryClass
+  const libraries = state.session.project?.libraries
   const draft = useMemo(() => {
-    const points = libraryPoints(library ?? '', libraryClass)
+    const points = sharedPoints(libraries)
     function resolve(p: Pose): Pose {
       const value = p.shared && points.get(p.shared)
       const shared = value && { ...value, x: roundCoordinate(value.x), y: roundCoordinate(value.y) }
@@ -261,7 +260,7 @@ function Planner({ storage }: { storage: string }) {
         ? sourceDraft
         : { ...sourceDraft, start, steps },
     )
-  }, [sourceDraft, library, libraryClass])
+  }, [sourceDraft, libraries])
   const { past = [], future = [] } = state.session
   // One checkpoint per pointer gesture or focused numeric field.
   const group = useRef<'new' | 'recorded' | null>(null)
@@ -283,9 +282,13 @@ function Planner({ storage }: { storage: string }) {
     [selectedControl, pick] = useState(-1)
   const [collapsed, fold] = useState<number[]>([])
   const [panel, show] = useState('steps')
-  const [share, setShare] = useState<{ name: string; point: Pose; existing: boolean; index: number } | null>(
-    null,
-  )
+  const [share, setShare] = useState<{
+    cls: string
+    name: string
+    point: Pose
+    existing: boolean
+    index: number
+  } | null>(null)
   const [shareError, setShareError] = useState('')
   const [cursor, seek] = useState<number | null>(null),
     [playing, play] = useState(false)
@@ -572,7 +575,13 @@ function Planner({ storage }: { storage: string }) {
   const sharedName = control < 0 ? pose.shared : undefined
   function openShare(existing: boolean) {
     setShareError('')
-    setShare({ name: existing ? sharedName!.split('.').at(-1)! : '', point: { ...pose }, existing, index })
+    setShare({
+      cls: existing ? sharedName!.split('.')[0] : file.libraryClass,
+      name: existing ? sharedName!.split('.')[1] : '',
+      point: { ...pose },
+      existing,
+      index,
+    })
   }
   const showRobot = cursor !== null || control < 0
   const poseIndex = plan.steps.slice(0, index + 1).findLastIndex((v) => v.kind === 'drive')
@@ -588,12 +597,12 @@ function Planner({ storage }: { storage: string }) {
           <form
             onSubmit={async (e) => {
               e.preventDefault()
-              if (!share.existing && file.shared.has(file.libraryClass + '.' + share.name)) {
+              if (!share.existing && file.shared.has(share.cls + '.' + share.name)) {
                 setShareError(t('This name is already used.', '该名称已存在。'))
                 return
               }
-              const { name, point, existing, index } = share
-              if (!(await file.saveShared(name, point, existing))) {
+              const { cls, name, point, existing, index } = share
+              if (!(await file.saveShared(cls, name, point, existing))) {
                 setShareError(
                   t(
                     'Could not save. Check folder access or reopen the project.',
@@ -602,7 +611,7 @@ function Planner({ storage }: { storage: string }) {
                 )
                 return
               }
-              if (!existing) setPoint({ ...point, shared: file.libraryClass + '.' + name }, index, -1)
+              if (!existing) setPoint({ ...point, shared: cls + '.' + name }, index, -1)
               setShare(null)
             }}
           >
@@ -633,7 +642,7 @@ function Planner({ storage }: { storage: string }) {
                 />
               </div>
               <p className="muted">
-                <code>{file.libraryClass}.java</code>
+                <code>{share.cls}.java</code>
                 <br />
                 {t(
                   'Changes to shared poses apply to every route that uses them.',
@@ -1175,7 +1184,10 @@ function Planner({ storage }: { storage: string }) {
                             ['', t('Local pose', '独立点位')],
                             ...Array.from(file.shared.keys(), (ref): [string, string] => [
                               ref,
-                              ref.split('.').at(-1)!,
+                              [...file.shared.keys()].filter((key) => key.split('.')[1] === ref.split('.')[1])
+                                .length > 1
+                                ? ref
+                                : ref.split('.')[1],
                             ]),
                           ]}
                           change={(name) => {

@@ -1,6 +1,6 @@
 import { parser } from '@lezer/java'
 import type { SyntaxNode } from '@lezer/common'
-import { mask, readPoints, lookupPose, type Program, type Sources } from './autoFile.ts'
+import { mask, poseLookup, waitLookup, type Program, type Sources } from './autoFile.ts'
 import {
   actions,
   commandLines,
@@ -85,14 +85,10 @@ export function importSequence(doc: Program): Plan | null {
   if (!stop || compact(textOf(source, stop)) !== 'newInstantCommand(this::stop)') return null
   const code = mask(source)
   const init = /setStartingPose\(\s*([\w.]+)\.copy\(\)/.exec(code)
-  const constants = doc.shared + '\n' + (doc.library ?? '') + '\n' + doc.poses + '\n' + source
-  const points = readPoints(constants, doc.library, doc.libraryClass)
-  const lookup = (name: string) => lookupPose(points, name, doc)
+  const lookup = poseLookup(doc)
   const start = init && lookup(init[1])
   if (!start) return null
-  const waits = new Map<string, number>()
-  for (const m of mask(constants).matchAll(/\b(?:long|int)\s+(\w+)\s*=\s*([\d_]+)[lL]?\s*;/g))
-    waits.set(m[1], Number(m[2].replaceAll('_', '')))
+  const waits = waitLookup(doc)
   const from = root.from + 1
   const indent = source.includes('\r\n') ? '\r\n' : '\n'
   const space = indent + (source.slice(0, stop.from).split('\n').at(-1)?.match(/^\s*/)?.[0] || ' '.repeat(24))
@@ -106,7 +102,7 @@ export function importSequence(doc: Program): Plan | null {
     const value =
       field === 'velocity' && key === 'VELOCITY'
         ? null
-        : (waits.get(key.split('.').at(-1)!) ?? Number(key.replaceAll('_', '').replace(/[Ll]$/, '')))
+        : (waits(key) ?? Number(key.replaceAll('_', '').replace(/[Ll]$/, '')))
     if (value !== null && !Number.isFinite(value)) return
     const from = node.from + m.index + m[0].lastIndexOf(key)
     return { field, value, from, to: from + key.length }

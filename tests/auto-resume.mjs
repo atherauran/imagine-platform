@@ -153,7 +153,7 @@ try {
   await loaded('TEST_ROUTE')
   assert.equal(await p.evaluate(() => localStorage.getItem('pickCount')), '1')
   console.log('Missing file and manual selection passed')
-  await click('New auto')
+  await click('New')
   await click('Wait')
   await p.reload()
   await p.getByText('Select auto').waitFor()

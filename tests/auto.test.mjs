@@ -4,7 +4,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { initial, addStep, at, timeline, playback, generate, roundPlanCoordinates } from '../src/route.ts'
 import { collision, aim, robotDefaults, autoAim, targets } from '../src/field.ts'
-import { className, readPlan, commit, mapProgram, patchProgram } from '../src/autoFile.ts'
+import {
+  className,
+  readPlan,
+  commit,
+  mapProgram,
+  patchProgram,
+  sharedPoints,
+  sharedPosesSource,
+  poseLookup,
+} from '../src/autoFile.ts'
 
 function route(...kinds) {
   const plan = structuredClone(initial)
@@ -46,7 +55,7 @@ test('MK4 Java keeps drive controls in order, shoots, and stops the mechanisms',
     { x: 5, y: 6 },
   ]
   plan.steps[1].power = 0.5
-  const doc = { name: 'RED_A', ...generate(plan, 'RED_A'), shared: '' }
+  const doc = { name: 'RED_A', ...generate(plan, 'RED_A'), libraries: {} }
   const code = doc.source
   assert.ok(code.includes('@Autonomous\n'))
   assert.doesNotMatch(code, /Imagine Auto|new Pose\(/)
@@ -88,9 +97,10 @@ test('new files use valid Java names', () => {
 test('handwritten drives retain parallel actions, shared constants and commented-out paths', () => {
   const doc = {
     name: 'RED',
-    shared: 'static Pose PARK = new Pose(5, 7, Math.toRadians(45));',
+    libraries: { AutoConstRed: 'public static Pose PARK = new Pose(5, 7, Math.toRadians(45));' },
     poses: '',
-    source: `follower.setStartingPose(PARK.copy());
+    source: `import static org.firstinspires.ftc.teamcode.constants.AutoConstRed.*;
+ follower.setStartingPose(PARK.copy());
  // new DriveCurrentToPoint(follower, PARK)
  new ParallelCommandGroup(new DriveCurrentToPoint(follower, PARK, PARK).setMaxPower(0.6),
  new InstantCommand(() -> robot.intake.intakeIn()))`,
@@ -99,6 +109,7 @@ test('handwritten drives retain parallel actions, shared constants and commented
   assert.equal(plan.steps.length, 1)
   assert.equal(plan.steps[0].end.heading, 45)
   assert.equal(patchProgram(doc, plan).source, doc.source)
+  delete plan.steps[0].end.shared
   plan.steps[0].end.x = 10
   const next = { ...doc, ...patchProgram(doc, plan) }
   assert.equal(
@@ -110,7 +121,7 @@ test('handwritten drives retain parallel actions, shared constants and commented
   const second = patchProgram(next, plan)
   assert.equal(second.source, next.source)
   assert.match(second.poses, /new Pose\(10, 12,/)
-  assert.equal(mapProgram({ ...doc, shared: '' }), null)
+  assert.equal(mapProgram({ ...doc, libraries: {} }), null)
 })
 test('each shot tracks the preceding pose, alliance, selected target and turret zero', () => {
   const plan = route('shoot', 'drive', 'wait', 'shoot')
@@ -130,6 +141,7 @@ test('external changes stop both writes and a failed Java write rolls back poses
     ['REDPoses.java', 'before'],
   ])
   const dir = {
+    async *values() {},
     getFileHandle: async (key) => ({
       getFile: async () => new Blob([files.get(key) ?? '']),
       createWritable: async () => ({
@@ -141,8 +153,8 @@ test('external changes stop both writes and a failed Java write rolls back poses
       }),
     }),
   }
-  const project = { auto: dir, constants: dir },
-    doc = { name: 'RED', shared: '', source: 'old', poses: 'before' },
+  const project = { auto: dir, constants: dir, names: ['RED'] },
+    doc = { name: 'RED', libraries: {}, source: 'old', poses: 'before' },
     next = { source: 'updated', poses: 'after' }
   files.set('RED.java', 'external edit')
   assert.equal(await commit(project, doc, next), false)
@@ -162,11 +174,14 @@ test('MK4 playback respects nested deadlines, parallel actions and named waits',
   const doc = {
     name: 'RED',
     poses: '',
-    shared: `
+    libraries: {
+      AutoConstRed: `
  static long SHOOTER_READY_TIME = 500;
- static Pose START = new Pose(5, 7, Math.toRadians(0));
- static Pose END = new Pose(29, 7, Math.toRadians(0));`,
-    source: `follower.setStartingPose(START.copy());
+ public static Pose START = new Pose(5, 7, Math.toRadians(0));
+ public static Pose END = new Pose(29, 7, Math.toRadians(0));`,
+    },
+    source: `import static org.firstinspires.ftc.teamcode.constants.AutoConstRed.*;
+ follower.setStartingPose(START.copy());
  new SequentialCommandGroup(
    // new WaitCommand(7000),
    new WaitCommand(1500), new WaitCommand(SHOOTER_READY_TIME),
@@ -203,10 +218,13 @@ test('MK4 playback respects nested deadlines, parallel actions and named waits',
 function mk4(commands) {
   return {
     name: 'RED',
-    shared:
-      'static Pose START = new Pose(32, 12, Math.toRadians(180)); static Pose END = new Pose(60, 60); static long TOTAL_SHOOT_TIME = 1000;',
+    libraries: {
+      AutoConstRed:
+        'public static Pose START = new Pose(32, 12, Math.toRadians(180)); public static Pose END = new Pose(60, 60); public static long TOTAL_SHOOT_TIME = 1000;',
+    },
     poses: '',
-    source: `class RED {
+    source: `import static org.firstinspires.ftc.teamcode.constants.AutoConstRed.*;
+    class RED {
       void init() { follower.setStartingPose(START.copy()); }
       void start() {
         CommandScheduler.getInstance().schedule(new SequentialCommandGroup(
@@ -257,7 +275,7 @@ test('parallel branches move together, preserve nested waits and isolate pose ed
   assert.deepEqual(blockRange(plan.steps, 2), { first: 0, last: 3 })
   const first = previewRoute(plan, doc).preview.find((f) => f.step.kind === 'drive')
   assert.deepEqual([first.from, first.to], [300, 2000])
-  plan.steps[2] = { ...plan.steps[2], end: { ...plan.steps[2].end, x: 66 } }
+  plan.steps[2] = { ...plan.steps[2], end: { ...plan.steps[2].end, shared: undefined, x: 66 } }
   plan.steps.unshift(plan.steps.pop())
   const edited = renderSequence(plan)
   const restored = importSequence({ ...doc, ...edited })
@@ -281,7 +299,7 @@ test('drive names round-trip in generated and handwritten autos', () => {
   plan.steps[0].name = 'Collect preload'
   const files = generate(plan, 'RED')
   assert.match(files.source, /\/\/ Drive: Collect preload/)
-  assert.deepEqual(readPlan({ ...files, name: 'RED', shared: '' }), plan)
+  assert.deepEqual(readPlan({ ...files, name: 'RED', libraries: {} }), plan)
   const doc = mk4('new DriveCurrentToPoint(follower, END)')
   const imported = importSequence(doc)
   imported.steps[0].name = 'Park'
@@ -299,7 +317,7 @@ test('sections round-trip without adding playback time or commands', () => {
   plan.steps[2].section = 'Park'
   const files = generate(plan, 'RED')
   assert.match(files.source, /\/\/ Collect garden\n +new InstantCommand/)
-  const reopened = readPlan({ ...files, name: 'RED', shared: '' })
+  const reopened = readPlan({ ...files, name: 'RED', libraries: {} })
   assert.deepEqual(reopened, plan)
   assert.deepEqual(
     timeline(reopened).map((f) => f.to),
@@ -326,4 +344,36 @@ test('MK4 headings can be renamed or removed without touching inline notes or co
     renderSequence(plan).source,
     doc.source.replace('Preload', 'Spin up').replace('// Park\n          ', ''),
   )
+})
+
+test('handwritten autos resolve shared poses across constants classes and preserve their Java', () => {
+  const doc = mk4('new DriveCurrentToPoint(follower, AutoConstBlue.END)')
+  doc.libraries.AutoConstBlue =
+    'public static Pose END = new Pose(90, 42); public static Pose START = new Pose(80, 12);'
+  doc.source = doc.source.replace(
+    'import static org.firstinspires.ftc.teamcode.constants.AutoConstRed.*;',
+    'import static org.firstinspires.ftc.teamcode.constants.AutoConstRed.START;\nimport static org.firstinspires.ftc.teamcode.constants.AutoConstBlue.*;',
+  )
+  const plan = importSequence(doc)
+  assert.equal(plan.start.shared, 'AutoConstRed.START')
+  assert.equal(plan.steps[0].end.shared, 'AutoConstBlue.END')
+  assert.deepEqual(renderSequence(plan), { source: doc.source, poses: '' })
+  assert.equal(mapProgram(doc).plan.steps[0].end.shared, 'AutoConstBlue.END')
+  assert.equal(sharedPoints(doc.libraries).size, 4)
+  doc.libraries.AutoConstBlue = sharedPosesSource(
+    'public class AutoConstBlue { ' + doc.libraries.AutoConstBlue + ' }',
+    'END',
+    { x: 91, y: 42, heading: 0 },
+    true,
+    'AutoConstBlue',
+  )
+  assert.equal(importSequence(doc).steps[0].end.x, 91)
+  assert.equal(importSequence(doc).start.x, 32)
+  const lookup = poseLookup({ ...doc, source: doc.source.replace('AutoConstRed.START;', 'AutoConstRed.*;') })
+  assert.equal(lookup('START'), undefined)
+  const local = poseLookup({ ...doc, source: doc.source + '\nPose START = new Pose(5, 7);' })
+  assert.equal(local('START').shared, undefined)
+  assert.equal(local('START').x, 5)
+  const generated = generate(plan, 'RED')
+  assert.equal(readPlan({ ...doc, ...generated }).steps[0].end.shared, 'AutoConstBlue.END')
 })

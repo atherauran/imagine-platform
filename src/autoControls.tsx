@@ -13,7 +13,8 @@ import {
   loadProgram,
   commit,
   duplicateProgram,
-  libraryPoints,
+  sharedPoints,
+  sameLibraries,
   sharedPosesSource,
   saveSharedPoses,
   type Project,
@@ -271,7 +272,7 @@ export function useAutoFile(
     const next = await loadProgram(project, selected)
     if (!next.source)
       return report(t('File missing or empty. Refresh the project.', '文件不存在或为空，请刷新项目。'))
-    update({ project: { ...project, library: next.library, libraryClass: next.libraryClass } })
+    update({ project: { ...project, libraries: next.libraries } })
     open(next)
   }
   const [creating, create] = useState(false)
@@ -290,7 +291,7 @@ export function useAutoFile(
       const id = className(typed.endsWith('.java') ? typed : typed + '.java')
       if (!id) return report(t('Use a class name like RED_LEFT_4.', '请使用 RED_LEFT_4 这样的类名。'))
       before = await loadProgram(project, id)
-      if ((before.library ?? '') !== (project.library ?? ''))
+      if (!sameLibraries(before.libraries, project.libraries))
         return report(
           t('Shared poses changed on disk. Reopen the project.', '共享点位已在外部修改，请重新打开项目。'),
         )
@@ -441,7 +442,7 @@ export function useAutoFile(
         }}
       >
         <FilePlus2 />
-        {t('New auto', '新建路线')}
+        {t('New', '新建')}
       </button>
       {doc && (
         <button
@@ -522,24 +523,25 @@ export function useAutoFile(
       </div>
     </Card>
   )
-  async function saveShared(name: string, p: Pose, existing: boolean) {
+  async function saveShared(cls: string, name: string, p: Pose, existing: boolean) {
     if (!project || busy) return false
     let success = false
     await run(async () => {
-      const library = sharedPosesSource(project.library ?? '', name, p, existing, project.libraryClass)
-      if (!(await saveSharedPoses(project, library))) {
+      const library = sharedPosesSource(project.libraries[cls] ?? '', name, p, existing, cls)
+      if (!(await saveSharedPoses(project, cls, library))) {
         report(
           t('Shared poses changed on disk. Reopen the project.', '共享点位已在外部修改，请重新打开项目。'),
         )
         return
       }
-      update({ project: { ...project, library }, ...(doc && { doc: { ...doc, library } }) })
+      const libraries = { ...project.libraries, [cls]: library }
+      update({ project: { ...project, libraries }, ...(doc && { doc: { ...doc, libraries } }) })
       success = true
     })
     return success
   }
   return {
-    shared: libraryPoints(project?.library ?? '', project?.libraryClass),
+    shared: sharedPoints(project?.libraries),
     libraryClass: project?.libraryClass ?? sharedClass,
     shareAvailable: !!project,
     saveShared,

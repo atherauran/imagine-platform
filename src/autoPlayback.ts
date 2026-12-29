@@ -1,5 +1,5 @@
 import { blockRange } from './autoSequence.ts'
-import { mask, readPlan, type Program } from './autoFile.ts'
+import { mask, readPlan, waitLookup, type Program } from './autoFile.ts'
 import { timeline, type Plan } from './route.ts'
 
 type Frame = ReturnType<typeof timeline>[number]
@@ -39,11 +39,7 @@ function estimate(frame: Frame, power: number) {
 
 function commands(doc: Program, frames: Frame[]) {
   const code = mask(doc.source)
-  const constants = new Map<string, number>()
-  for (const m of mask(doc.shared + '\n' + doc.source).matchAll(
-    /\b(?:long|int)\s+(\w+)\s*=\s*([\d_]+)[lL]?\s*;/g,
-  ))
-    constants.set(m[1], Number(m[2].replaceAll('_', '')))
+  const constants = waitLookup(doc)
   const root: Group = { type: 'SequentialCommandGroup', depth: 0, branches: [] }
   const stack = [root]
   let depth = 0,
@@ -56,8 +52,7 @@ function commands(doc: Program, frames: Frame[]) {
     const parent = stack.at(-1)!
     if (m[1]) stack.push({ type: m[1], depth: ++depth, branches: [] })
     else if (m[2]) {
-      const id = m[2].split('.').at(-1)!
-      const ms = constants.get(id) ?? Number(id.replaceAll('_', '').replace(/[Ll]$/, ''))
+      const ms = constants(m[2]) ?? Number(m[2].replaceAll('_', '').replace(/[Ll]$/, ''))
       if (Number.isFinite(ms) && ms > 0) parent.branches.push([{ ms }])
     } else if (m[0] === '(') depth++
     else if (m[0] === ')') {

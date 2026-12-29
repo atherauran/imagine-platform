@@ -34,11 +34,30 @@ export function className(filename: string) {
 }
 
 export type Sources = { source: string; poses: string }
-export type Program = Sources & { name: string; shared: string; library?: string; libraryClass?: string }
+type Libraries = Record<string, string>
+export type Program = Sources & { name: string; libraries: Libraries }
 const clean = (s: string) => s.replaceAll('\r\n', '\n')
 export const mask = (s: string) =>
   s.replace(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|"(?:\\.|[^"\\])*"/g, (m) => ' '.repeat(m.length))
-export function readPoints(source: string, library = '', libraryClass = sharedClass) {
+
+function resolveReference<T>(source: string, qualified: Map<string, T>, local = new Map<string, T>()) {
+  const imports = [...mask(source).matchAll(/\bimport\s+static\s+([\w.]+\*?)\s*;/g)]
+    .map((m) => m[1])
+    .filter((ref) => ref.startsWith(sharedPrefix))
+    .map((ref) => ref.slice(sharedPrefix.length))
+  return (ref: string) => {
+    if (ref.includes('.')) return qualified.get(ref.replace(sharedPrefix, ''))
+    if (local.has(ref)) return local.get(ref)
+    const explicit = imports.filter((id) => id.endsWith('.' + ref))
+    const candidates = explicit.length
+      ? explicit
+      : imports.filter((id) => id.endsWith('.*')).map((id) => id.slice(0, -1) + ref)
+    const values = [...new Set(candidates)].filter((id) => qualified.has(id))
+    return values.length === 1 ? qualified.get(values[0]) : undefined
+  }
+}
+
+function readPoints(source: string, shared = new Map<string, Pose>()) {
   const points = new Map<string, Pose>()
   for (const match of mask(source).matchAll(
     /\bPose\s+(\w+)\s*=\s*new\s+Pose\(\s*([\d.-]+)\s*,\s*([\d.-]+)\s*(?:,\s*Math\.toRadians\(\s*([\d.-]+)\s*\)\s*)?\)\s*;/g,
@@ -47,15 +66,15 @@ export function readPoints(source: string, library = '', libraryClass = sharedCl
     if ([+x, +y, Number(h ?? 0)].every(Number.isFinite))
       points.set(key, { x: +x, y: +y, heading: Number(h ?? 0) })
   }
-  const shared = library ? libraryPoints(library, libraryClass) : new Map<string, Pose>()
-  for (const [, key, ref] of mask(source).matchAll(/\bPose\s+(\w+)\s*=\s*(\w+\.\w+)\s*;/g)) {
-    const p = shared.get(ref)
+  const lookup = resolveReference(source, shared)
+  for (const [, key, ref] of mask(source).matchAll(/\bPose\s+(\w+)\s*=\s*([\w.]+)\s*;/g)) {
+    const p = lookup(ref)
     if (p) points.set(key, p)
   }
   return points
 }
 
-export function libraryPoints(source: string, libraryClass = sharedClass) {
+function libraryPoints(source: string, cls: string) {
   const points = readPoints(source)
   const result = new Map<string, Pose>()
   for (const [, modifiers, name] of mask(source).matchAll(
@@ -63,26 +82,39 @@ export function libraryPoints(source: string, libraryClass = sharedClass) {
   )) {
     if (!modifiers.includes('public') || !modifiers.includes('static')) continue
     const p = points.get(name)
-    const ref = libraryClass + '.' + name
+    const ref = cls + '.' + name
     if (p) result.set(ref, { ...p, shared: ref })
   }
   return result
 }
 
-export function lookupPose(points: Map<string, Pose>, ref: string, doc: Program) {
-  const cls = doc.libraryClass ?? sharedClass
-  const shared = libraryPoints(doc.library ?? '', cls)
-  const key = ref.startsWith(sharedPrefix) ? ref.slice(sharedPrefix.length) : ref
-  if (shared.has(key)) return shared.get(key)
-  if (
-    !ref.includes('.') &&
-    shared.has(cls + '.' + ref) &&
-    (doc.source.includes('import static ' + sharedPrefix + cls + '.*;') ||
-      doc.source.includes('import static ' + sharedPrefix + cls + '.' + ref + ';')) &&
-    !readPoints(doc.poses + '\n' + doc.source).has(ref)
+export function sharedPoints(libraries: Libraries = {}) {
+  return new Map(Object.entries(libraries).flatMap(([cls, source]) => [...libraryPoints(source, cls)]))
+}
+
+export function poseLookup(doc: Program) {
+  const points = sharedPoints(doc.libraries)
+  const companion = readPoints(doc.poses, points)
+  for (const [name, p] of companion) points.set(doc.name + 'Poses.' + name, p)
+  const local = readPoints(doc.source, points)
+  for (const [name, p] of local) points.set(doc.name + '.' + name, p)
+  return resolveReference(doc.source, points, local)
+}
+
+export function waitLookup(doc: Program) {
+  function readWaits(source: string) {
+    return [...mask(source).matchAll(/\b(?:long|int)\s+(\w+)\s*=\s*([\d_]+)[lL]?\s*;/g)].map(
+      (m): [string, number] => [m[1], Number(m[2].replaceAll('_', ''))],
+    )
+  }
+  const qualified = new Map(
+    Object.entries(doc.libraries).flatMap(([cls, source]) =>
+      readWaits(source).map(([name, value]): [string, number] => [cls + '.' + name, value]),
+    ),
   )
-    return shared.get(cls + '.' + ref)
-  return points.get(ref.split('.').at(-1)!)
+  const local = new Map(readWaits(doc.source))
+  for (const [name, value] of local) qualified.set(doc.name + '.' + name, value)
+  return resolveReference(doc.source, qualified, local)
 }
 
 function declaresClass(source: string, name: string) {
@@ -136,8 +168,8 @@ export function duplicateProgram(files: Sources, oldName: string, newName: strin
 }
 
 // Only use the full sequence editor if both files can be regenerated losslessly.
-export function readPlan({ source, poses, name, library, libraryClass }: Program): Plan | null {
-  const points = readPoints(poses, library, libraryClass),
+export function readPlan({ source, poses, name, libraries }: Program): Plan | null {
+  const points = readPoints(poses, sharedPoints(libraries)),
     start = points.get('START')
   if (
     !start ||
@@ -209,14 +241,10 @@ export function readPlan({ source, poses, name, library, libraryClass }: Program
 type Ref = { key: string; from: number; to: number; point: Point }
 export function mapProgram(doc: Program) {
   const code = mask(doc.source),
-    points = readPoints(
-      doc.shared + '\n' + (doc.library ?? '') + '\n' + doc.poses + '\n' + doc.source,
-      doc.library,
-      doc.libraryClass,
-    )
+    lookup = poseLookup(doc)
   const refs: Ref[] = []
   function resolve(key: string, from: number, heading: boolean) {
-    const point = lookupPose(points, key, doc)
+    const point = lookup(key)
     if (!point) return
     refs.push({ key, from, to: from + key.length, point: heading ? point : { x: point.x, y: point.y } })
     return { ...point }
@@ -294,8 +322,8 @@ export type Project = {
   auto: Dir
   constants: Dir
   names: string[]
-  library?: string
-  libraryClass?: string
+  libraries: Libraries
+  libraryClass: string
 }
 export async function scan(root: Dir): Promise<Project> {
   let dir = root
@@ -307,35 +335,42 @@ export async function scan(root: Dir): Promise<Project> {
   const names: string[] = []
   for await (const entry of auto.values())
     if (entry.kind === 'file' && entry.name.endsWith('.java')) names.push(entry.name.slice(0, -5))
-  const library = await findPoseLibrary(constants, auto, names)
-  return { root, auto, constants, names: names.sort(), ...library }
+  const libraries = await readLibraries(constants, names)
+  const libraryClass = await choosePoseLibrary(libraries, auto, names)
+  return { root, auto, constants, names: names.sort(), libraries, libraryClass }
 }
 
-async function findPoseLibrary(constants: Dir, auto: Dir, names: string[]) {
-  const candidates: { libraryClass: string; library: string }[] = []
+async function readLibraries(constants: Dir, names: string[]) {
+  const entries: [string, string][] = []
   for await (const entry of constants.values()) {
     if (entry.kind !== 'file' || !entry.name.endsWith('.java')) continue
     const cls = entry.name.slice(0, -5)
     if (!/^[A-Za-z_]\w*$/.test(cls) || names.some((name) => cls === name + 'Poses')) continue
     const source = await read(constants, entry.name)
-    if (declaresClass(source, cls) && (cls === sharedClass || libraryPoints(source, cls).size))
-      candidates.push({ libraryClass: cls, library: source })
+    if (declaresClass(source, cls)) entries.push([cls, source])
   }
+  return Object.fromEntries(entries.sort(([a], [b]) => a.localeCompare(b))) as Libraries
+}
+
+async function choosePoseLibrary(libraries: Libraries, auto: Dir, names: string[]) {
+  if (sharedClass in libraries) return sharedClass
+  const candidates = Object.keys(libraries).filter((cls) => libraryPoints(libraries[cls], cls).size)
   const preferred =
-    candidates.find((c) => c.libraryClass === sharedClass) ??
-    candidates.find((c) => c.libraryClass === 'AutoConstRed') ??
-    candidates
-      .filter((c) => /auto/i.test(c.libraryClass))
-      .sort((a, b) => a.libraryClass.localeCompare(b.libraryClass))[0]
+    candidates.find((cls) => cls === 'AutoConstRed') ?? candidates.find((cls) => /auto/i.test(cls))
   if (preferred) return preferred
   for (const name of names) {
     const source = mask(await read(auto, name + '.java'))
-    const imported = candidates.find((c) =>
-      source.includes('import static ' + sharedPrefix + c.libraryClass + '.'),
-    )
+    const imported = candidates.find((cls) => source.includes(sharedPrefix + cls + '.'))
     if (imported) return imported
   }
-  return { libraryClass: sharedClass, library: await read(constants, sharedClass + '.java') }
+  return candidates[0] ?? sharedClass
+}
+
+export function sameLibraries(a: Libraries, b: Libraries) {
+  return (
+    Object.keys(a).length === Object.keys(b).length &&
+    Object.entries(a).every(([cls, source]) => b[cls] === source)
+  )
 }
 async function read(dir: Dir, file: string) {
   try {
@@ -346,13 +381,12 @@ async function read(dir: Dir, file: string) {
   }
 }
 export async function loadProgram(project: Project, name: string): Promise<Program> {
-  const [source, poses, shared, library] = await Promise.all([
+  const [source, poses, libraries] = await Promise.all([
     read(project.auto, name + '.java'),
     read(project.constants, name + 'Poses.java'),
-    read(project.constants, 'AutoConstRed.java'),
-    read(project.constants, (project.libraryClass ?? sharedClass) + '.java'),
+    readLibraries(project.constants, [...project.names, name]),
   ])
-  return { name, source, poses, shared, library, libraryClass: project.libraryClass ?? sharedClass }
+  return { name, source, poses, libraries }
 }
 async function write(dir: Dir, file: string, content: string) {
   const stream = await (await dir.getFileHandle(file, { create: true })).createWritable()
@@ -360,9 +394,9 @@ async function write(dir: Dir, file: string, content: string) {
   await stream.close()
 }
 
-export async function saveSharedPoses(project: Project, next: string) {
-  const filename = (project.libraryClass ?? sharedClass) + '.java'
-  if ((await read(project.constants, filename)) !== (project.library ?? '')) return false
+export async function saveSharedPoses(project: Project, cls: string, next: string) {
+  const filename = cls + '.java'
+  if ((await read(project.constants, filename)) !== (project.libraries[cls] ?? '')) return false
   await write(project.constants, filename, next)
   return true
 }
@@ -373,8 +407,7 @@ export async function commit(project: Project, before: Program, next: Sources) {
   if (
     disk.source !== before.source ||
     disk.poses !== before.poses ||
-    disk.shared !== before.shared ||
-    (disk.library ?? '') !== (before.library ?? '')
+    !sameLibraries(disk.libraries, before.libraries)
   )
     return false
   const poseName = name + 'Poses.java'
