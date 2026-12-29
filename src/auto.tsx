@@ -41,7 +41,7 @@ import {
   type Pose,
   type Step,
 } from './route'
-import { robotDefaults, targets, aim, collision, autoAim, goalIndex } from './field'
+import { robotDefaults, targets, aim, collision, collisionAreas, autoAim, goalIndex } from './field'
 import { previewRoute } from './autoPlayback'
 import { blockRange } from './autoSequence'
 import './auto.css'
@@ -193,6 +193,7 @@ function useRobot(storage: string, y: number, checkpoint: () => void) {
                 ][i]
               }
               value={i < 2 ? round(robot[k] * scale) : robot[k]}
+              precision={k === 'zero' ? 1 : undefined}
               min={i < 2 ? scale : i === 4 ? -180 : -1000}
               max={i < 2 ? round(size * scale) : i === 4 ? 180 : 1000}
               change={(n) => setRobot({ ...robot, [k]: i < 2 ? n / scale : n })}
@@ -293,6 +294,11 @@ function Planner({ storage }: { storage: string }) {
   const { rotation, distance } = aim(current, goals[goal], robot.zero)
   const stepAim = aim(pose, goals[goalIndex(pose.y, target)], robot.zero)
   const hit = collision(current, robot)
+  const { insetX, insetY, polygons } = useMemo(
+    () => collisionAreas(current.heading, robot),
+    [current.heading, robot],
+  )
+  const hasClearance = insetX * 2 < size && insetY * 2 < size
   function stepLabel(s: Step) {
     return s.kind === 'wait' && s.binding?.block.group === 'deadline' && s.binding.branch === 0
       ? t('Deadline', '时限')
@@ -565,6 +571,39 @@ function Planner({ storage }: { storage: string }) {
             }}
           >
             <image href="/auto/biobuzz-dark.webp" x="-1.25" y="-1.25" width="144" height="144" />
+            <g pointerEvents="none" aria-label={t('Blocked at current heading', '当前朝向的禁行区域')}>
+              <path
+                d={`M 0 0 H ${size} V ${size} H 0 Z` +
+                  (hasClearance
+                    ? ` M ${insetX} ${insetY} H ${size - insetX} V ${size - insetY} H ${insetX} Z`
+                    : '')}
+                fill="#ff8177"
+                fillOpacity=".16"
+                fillRule="evenodd"
+              />
+              {hasClearance && (
+                <rect
+                  x={insetX}
+                  y={insetY}
+                  width={size - 2 * insetX}
+                  height={size - 2 * insetY}
+                  fill="none"
+                  stroke="#ff9b89"
+                  strokeWidth=".3"
+                  strokeDasharray="1 1"
+                />
+              )}
+              {polygons.map((polygon, i) => (
+                <polygon
+                  key={i}
+                  points={polygon.map(([x, y]) => x + ',' + (size - y)).join(' ')}
+                  fill="#ff8177"
+                  fillOpacity=".22"
+                  stroke="#ff9b89"
+                  strokeWidth=".3"
+                />
+              ))}
+            </g>
             {frames.map(
               ({ step: s, index: i, samples }) =>
                 s.kind === 'drive' && (
@@ -902,9 +941,9 @@ function Planner({ storage }: { storage: string }) {
                               {s.kind === 'drive' ? (
                                 `${Number((s.end.x * scale).toFixed(1))}, ${Number((s.end.y * scale).toFixed(1))}　${Number(s.end.heading.toFixed(1))}°`
                               ) : s.kind === 'shoot' ? (
-                                (plan.steps[i] as typeof s).angle + '°'
+                                (plan.steps[i] as typeof s).angle.toFixed(1) + '°'
                               ) : 'value' in s ? (
-                                s.value + (s.kind === 'turret' ? '°' : '')
+                                s.kind === 'turret' ? s.value.toFixed(1) + '°' : s.value
                               ) : s.kind === 'java' ? (
                                 <span className="autoSnippet">{s.code}</span>
                               ) : (
@@ -1040,6 +1079,7 @@ function Planner({ storage }: { storage: string }) {
                         <Numeric
                           label={t('Turret (°)', '炮台角 (°)')}
                           value={step.angle}
+                          precision={1}
                           min={-180}
                           max={180}
                           change={(angle) => update({ ...step, angle })}
@@ -1049,7 +1089,7 @@ function Planner({ storage }: { storage: string }) {
                           {t('Turret (°)', '炮台角 (°)')}
                           <output className="autoAngle">
                             <Crosshair />
-                            {stepAim.distance ? step.angle : '–'}
+                            {stepAim.distance ? step.angle.toFixed(1) : '–'}
                           </output>
                         </label>
                       )}
@@ -1117,6 +1157,7 @@ function Planner({ storage }: { storage: string }) {
                       min={step.kind === 'turret' ? -180 : 0}
                       max={step.kind === 'turret' ? 180 : step.kind === 'velocity' ? 10000 : 1}
                       value={step.value}
+                      precision={step.kind === 'turret' ? 1 : undefined}
                       change={(value) => update({ ...step, value })}
                     />
                   </div>

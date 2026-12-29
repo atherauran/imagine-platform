@@ -68,11 +68,11 @@ function separated(a: number[][], b: number[][]) {
     )
   })
 }
-export function collision(p: Pose, robot: Robot) {
-  const a = (p.heading * Math.PI) / 180,
+function footprint(heading: number, robot: Robot) {
+  const a = (heading * Math.PI) / 180,
     c = Math.cos(a),
     s = Math.sin(a)
-  const box = [
+  return [
     [-1, -1],
     [1, -1],
     [1, 1],
@@ -80,8 +80,39 @@ export function collision(p: Pose, robot: Robot) {
   ].map(([i, j]) => {
     const x = (i * robot.length) / 2,
       y = (j * robot.width) / 2
-    return [p.x + x * c - y * s, p.y + x * s + y * c]
+    return [x * c - y * s, x * s + y * c]
   })
+}
+
+function hull(points: number[][]) {
+  const sorted = points.sort(([x, y], [u, v]) => x - u || y - v)
+  function half(list: number[][]) {
+    const result: number[][] = []
+    for (const p of list) {
+      while (result.length >= 2) {
+        const [a, b] = result.slice(-2)
+        if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 0) break
+        result.pop()
+      }
+      result.push(p)
+    }
+    return result.slice(0, -1)
+  }
+  return [...half(sorted), ...half(sorted.reverse())]
+}
+
+// Forbidden robot-center positions at the displayed chassis heading.
+export function collisionAreas(heading: number, robot: Robot) {
+  const box = footprint(heading, robot)
+  return {
+    insetX: Math.max(...box.map(([x]) => Math.abs(x))),
+    insetY: Math.max(...box.map(([, y]) => Math.abs(y))),
+    polygons: obstacles.map((o) => hull(o.flatMap(([x, y]) => box.map(([u, v]) => [x - u, y - v])))),
+  }
+}
+
+export function collision(p: Pose, robot: Robot) {
+  const box = footprint(p.heading, robot).map(([x, y]) => [p.x + x, p.y + y])
   if (box.flat().some((n) => n < -1e-8 || n > size + 1e-8)) return 'wall'
   const index = obstacles.findIndex((o) => !separated(box, o) && !separated(o, box))
   return index < 0 ? '' : index < 2 ? 'HIVE' : 'FLOWER'
